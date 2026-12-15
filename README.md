@@ -8,6 +8,8 @@ Document and the approved UI design (black/white with an orange accent).
 | `backend/` | REST API, the only service that touches MongoDB | Node 22, Express 5, Mongoose 9, Zod 4, JWT, bcrypt, Helmet, node-cron |
 | `web/` | Desktop web app (dashboard, products, stock, sales, insights, settings) | React 19, Vite, React Router, TanStack Query, Axios |
 | `mobile/` | Android app for shop staff and retailers | Expo SDK 58, React Native, React Navigation, SecureStore |
+| `database/` | Standalone database layer: Mongoose models, validators, services, seed, ER diagrams (`database/docs/`) and edge-case tests | Node, Mongoose |
+| `docs/` | Project documents: Requirements, Technical Requirements, Architecture, 30% progress report | PDF, DOCX |
 | `ai-service/` | FastAPI chatbot + trends | Phase 2 (Node already has `integrations/aiGateway.js` and `POST /api/v1/chat`) |
 
 JavaScript only (no TypeScript). All money is stored as integer paisa.

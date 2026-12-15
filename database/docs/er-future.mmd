@@ -1,0 +1,74 @@
+---
+title: Future modules and support collections
+---
+erDiagram
+    SALES ||--o| DISPATCHES : "warehouse to retailer"
+    STOCK_TRANSFERS ||--o| DISPATCHES : "warehouse to shop"
+    USERS ||--o{ CHAT_SESSIONS : owns
+    CHAT_SESSIONS ||--|{ CHAT_MESSAGES : contains
+    SUPPLIERS ||--o{ PURCHASE_ORDERS : supplies
+    PURCHASE_ORDERS ||--o{ STOCK_MOVEMENTS : "receive"
+    PRODUCTS ||--o{ TREND_CACHE : "30-day growth"
+    JOB_RUNS ||--o{ TREND_CACHE : produced
+    USERS ||--o{ REPORT_RUNS : requested
+
+    DISPATCHES {
+        string number UK "DSP-00042"
+        object source "sale or transfer"
+        object destination "location or retailer"
+        string status "processing ... delivered"
+        array statusHistory
+    }
+    CHAT_SESSIONS {
+        ObjectId userId FK
+        date lastMessageAt
+        date expiresAt "TTL 180 days"
+    }
+    CHAT_MESSAGES {
+        ObjectId sessionId FK
+        string role "user | assistant | tool"
+        object toolCall "name, args, outcome"
+        array sources "data as of"
+    }
+    SUPPLIERS {
+        string code UK "SUP-001"
+        string name
+    }
+    PURCHASE_ORDERS {
+        string number UK "PO-00007"
+        ObjectId supplierId FK
+        array lines
+        string status
+    }
+    TREND_CACHE {
+        string scope "product | variant"
+        ObjectId refId
+        int recentUnits
+        int previousUnits
+        float growthPct
+        int rank
+        date generatedAt "data as of"
+    }
+    JOB_RUNS {
+        string runKey UK "stock_reconcile:2026-12-12"
+        string type
+        array mismatches
+    }
+    REPORT_RUNS {
+        string type "stock, sales, profit ..."
+        object params
+        date dataAsOf
+    }
+    COUNTERS {
+        string _id PK "receipt, sale_shop ..."
+        int seq
+    }
+    SETTINGS {
+        string key UK
+        mixed value
+    }
+    STOCK_MOVEMENTS { }
+    SALES { }
+    STOCK_TRANSFERS { }
+    USERS { }
+    PRODUCTS { }

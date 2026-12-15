@@ -1,0 +1,32 @@
+'use strict';
+/** Loads every model so indexes can be built with `syncIndexes()` and services can import from one place. */
+module.exports = {
+  Role: require('./Role'),
+  User: require('./User'),
+  Session: require('./Session'),
+  Location: require('./Location'),
+  Category: require('./Category'),
+  Product: require('./Product'),
+  Variant: require('./Variant'),
+  StockLevel: require('./StockLevel'),
+  StockMovement: require('./StockMovement'),
+  StockTransfer: require('./StockTransfer'),
+  Retailer: require('./Retailer'),
+  Sale: require('./Sale'),
+  SaleReturn: require('./SaleReturn'),
+  Payment: require('./Payment'),
+  Receipt: require('./Receipt'),
+  Counter: require('./Counter'),
+  Notification: require('./Notification'),
+  AuditLog: require('./AuditLog'),
+  Setting: require('./Setting'),
+  JobRun: require('./JobRun'),
+  TrendCache: require('./TrendCache'),
+  // Phase 2 / future modules (collections exist now so no migration is needed later)
+  Dispatch: require('./Dispatch'),
+  ChatSession: require('./ChatSession'),
+  ChatMessage: require('./ChatMessage'),
+  Supplier: require('./Supplier'),
+  PurchaseOrder: require('./PurchaseOrder'),
+  ReportRun: require('./ReportRun'),
+};

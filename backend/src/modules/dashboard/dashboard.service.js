@@ -1,0 +1,159 @@
+const mongoose = require('mongoose');
+const { hasAllLocations } = require('../../middleware/scope');
+const Sale = require('../sales/sale.model');
+const StockLevel = require('../inventory/stockLevel.model');
+const Location = require('../inventory/location.model');
+const Retailer = require('../parties/retailer.model');
+const Variant = require('../catalog/variant.model');
+const notifications = require('../notifications/notification.service');
+
+const DAY = 864e5;
+// Revenue is net of returns.
+const NET = { $subtract: ['$total', { $ifNull: ['$returnedAmount', 0] }] };
+const startOfDay = (d = new Date()) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+const oids = (ids) => ids.map((i) => new mongoose.Types.ObjectId(String(i)));
+
+function scope(user, locationId) {
+  if (locationId) return { locationId: new mongoose.Types.ObjectId(String(locationId)) };
+  if (!hasAllLocations(user)) return { locationId: { $in: oids(user.locationIds) } };
+  return {};
+}
+
+async function salesBetween(match, from, to) {
+  const [r] = await Sale.aggregate([
+    { $match: { ...match, status: 'completed', createdAt: { $gte: from, $lt: to } } },
+    { $group: { _id: null, total: { $sum: NET }, count: { $sum: 1 }, items: { $sum: '$itemCount' } } },
+  ]);
+  return r || { total: 0, count: 0, items: 0 };
+}
+
+async function summary(user, { locationId } = {}) {
+  const match = scope(user, locationId);
+  const today = startOfDay();
+  const now = new Date();
+  const [todayS, yesterdayS] = await Promise.all([
+    salesBetween(match, today, new Date(today.getTime() + DAY)),
+    salesBetween(match, new Date(today.getTime() - DAY), new Date(now.getTime() - DAY)), // same time yesterday
+  ]);
+  // hourly sparkline for today
+  const hourly = await Sale.aggregate([
+    { $match: { ...match, status: 'completed', createdAt: { $gte: today } } },
+    { $group: { _id: { $hour: { date: '$createdAt', timezone: 'Asia/Karachi' } }, total: { $sum: NET } } }, { $sort: { _id: 1 } },
+  ]);
+
+  const locations = await Location.find({ status: 'active' }).sort({ type: -1, name: 1 }).lean();
+  const stockByLoc = await StockLevel.aggregate([{ $match: match.locationId ? { locationId: match.locationId } : {} }, { $group: { _id: '$locationId', units: { $sum: '$quantity' } } }]);
+  const stockTotal = stockByLoc.reduce((s, r) => s + r.units, 0);
+  const variantCount = await Variant.countDocuments({ status: 'active' });
+
+  // Low stock per (variant, location) within scope
+  const lowAgg = await StockLevel.aggregate([
+    { $match: match.locationId ? { locationId: match.locationId } : {} },
+    { $lookup: { from: 'variants', localField: 'variantId', foreignField: '_id', as: 'v' } }, { $unwind: '$v' },
+    { $match: { 'v.status': 'active', $expr: { $lt: ['$quantity', '$v.minStock'] } } },
+    { $group: { _id: null, out: { $sum: { $cond: [{ $eq: ['$quantity', 0] }, 1, 0] } }, low: { $sum: { $cond: [{ $gt: ['$quantity', 0] }, 1, 0] } } } },
+  ]);
+
+  const recv = await Retailer.aggregate([{ $match: { status: 'active' } }, { $group: { _id: null, total: { $sum: { $max: ['$balance', 0] } }, onCredit: { $sum: { $cond: [{ $gt: ['$balance', 0] }, 1, 0] } }, overLimit: { $sum: { $cond: [{ $gt: ['$balance', '$creditLimit'] }, 1, 0] } } } }]);
+
+  const alerts = (await notifications.listFor(user)).items.slice(0, 6);
+
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const byLocation = await Sale.aggregate([
+    { $match: { ...match, status: 'completed', createdAt: { $gte: monthStart } } },
+    { $group: { _id: { channel: '$channel', locationId: '$locationId' }, total: { $sum: NET } } },
+  ]);
+  const byLocRows = [];
+  const retailerTotal = byLocation.filter((r) => r._id.channel === 'retailer').reduce((s, r) => s + r.total, 0);
+  if (retailerTotal) byLocRows.push({ label: 'Retailers', total: retailerTotal, channel: 'retailer' });
+  for (const r of byLocation.filter((x) => x._id.channel === 'shop')) {
+    byLocRows.push({ label: locations.find((l) => String(l._id) === String(r._id.locationId))?.name || 'Shop', total: r.total, channel: 'shop' });
+  }
+  byLocRows.sort((a, b) => b.total - a.total);
+
+  return {
+    asOf: now,
+    salesToday: { ...todayS, yesterday: yesterdayS.total, yesterdayCount: yesterdayS.count, changePct: yesterdayS.total ? Math.round(((todayS.total - yesterdayS.total) / yesterdayS.total) * 100) : null, hourly: hourly.map((h) => ({ hour: h._id, total: h.total })) },
+    stock: {
+      units: stockTotal, variants: variantCount,
+      byLocation: locations.map((l) => ({ _id: l._id, name: l.name, type: l.type, units: stockByLoc.find((s) => String(s._id) === String(l._id))?.units || 0 })).filter((l) => !match.locationId || String(l._id) === String(match.locationId)),
+    },
+    lowStock: { out: lowAgg[0]?.out || 0, low: lowAgg[0]?.low || 0 },
+    receivables: recv[0] || { total: 0, onCredit: 0, overLimit: 0 },
+    alerts,
+    salesByLocationThisMonth: byLocRows,
+  };
+}
+
+async function salesSeries(user, { days = 14, locationId } = {}) {
+  const n = Math.min(90, Math.max(1, Number(days)));
+  const match = scope(user, locationId);
+  const from = startOfDay(new Date(Date.now() - (n - 1) * DAY));
+  const rows = await Sale.aggregate([
+    { $match: { ...match, status: 'completed', createdAt: { $gte: from } } },
+    { $group: { _id: { d: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'Asia/Karachi' } }, c: '$channel' }, total: { $sum: NET }, count: { $sum: 1 } } },
+  ]);
+  const out = [];
+  for (let i = 0; i < n; i += 1) {
+    const d = new Date(from.getTime() + i * DAY);
+    const key = d.toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+    const shop = rows.find((r) => r._id.d === key && r._id.c === 'shop');
+    const ret = rows.find((r) => r._id.d === key && r._id.c === 'retailer');
+    out.push({ date: key, shop: shop?.total || 0, retailer: ret?.total || 0, shopCount: shop?.count || 0, retailerCount: ret?.count || 0 });
+  }
+  return out;
+}
+
+/**
+ * Trend estimate (computed live until the FastAPI job fills trend_cache):
+ * growth % = (units last 30 days - units previous 30 days) / previous 30 days.
+ * Products under MIN_VOLUME units in the previous window are skipped so 1 -> 3 sales is not "+200%".
+ */
+const MIN_VOLUME = 20;
+async function trending(user, { limit = 8 } = {}) {
+  const now = Date.now();
+  const recentFrom = new Date(now - 30 * DAY);
+  const prevFrom = new Date(now - 60 * DAY);
+  const rows = await Sale.aggregate([
+    { $match: { status: 'completed', createdAt: { $gte: prevFrom } } },
+    { $unwind: '$lineItems' },
+    { $group: {
+      _id: '$lineItems.productId',
+      recent: { $sum: { $cond: [{ $gte: ['$createdAt', recentFrom] }, '$lineItems.quantity', 0] } },
+      previous: { $sum: { $cond: [{ $lt: ['$createdAt', recentFrom] }, '$lineItems.quantity', 0] } },
+    } },
+    { $match: { previous: { $gte: MIN_VOLUME } } },
+    { $addFields: { growthPct: { $round: [{ $multiply: [{ $divide: [{ $subtract: ['$recent', '$previous'] }, '$previous'] }, 100] }, 0] } } },
+    { $sort: { growthPct: -1, recent: -1 } },
+    { $limit: Number(limit) },
+    { $lookup: { from: 'products', localField: '_id', foreignField: '_id', as: 'p' } }, { $unwind: '$p' },
+    { $lookup: { from: 'stock_levels', localField: '_id', foreignField: 'productId', as: 'lv' } },
+    { $project: { name: '$p.name', code: '$p.code', recent: 1, previous: 1, growthPct: 1, inStock: { $sum: '$lv.quantity' } } },
+  ]);
+  return { items: rows, basis: `Units sold in the last 30 days vs the 30 days before. Products under ${MIN_VOLUME} units are skipped. An estimate, not a guarantee.` };
+}
+
+/** Live reports (stock by variant/location and sales by day) for the Insights screen. */
+async function salesReport(user, { from, to, channel }) {
+  const match = { ...scope(user), status: 'completed' };
+  const f = from ? new Date(from) : new Date(Date.now() - 30 * DAY);
+  const t = to ? new Date(to) : new Date();
+  match.createdAt = { $gte: f, $lte: t };
+  if (channel) match.channel = channel;
+  const [byProduct, totalsRow] = await Promise.all([
+    Sale.aggregate([
+      { $match: match }, { $unwind: '$lineItems' },
+      { $group: { _id: '$lineItems.productId', units: { $sum: '$lineItems.quantity' }, revenue: { $sum: '$lineItems.lineTotal' }, cost: { $sum: { $multiply: ['$lineItems.unitCost', '$lineItems.quantity'] } } } },
+      { $lookup: { from: 'products', localField: '_id', foreignField: '_id', as: 'p' } }, { $unwind: '$p' },
+      { $project: { name: '$p.name', code: '$p.code', units: 1, revenue: 1, cost: 1 } }, { $sort: { revenue: -1 } }, { $limit: 100 },
+    ]),
+    Sale.aggregate([{ $match: match }, { $group: { _id: '$channel', revenue: { $sum: NET }, orders: { $sum: 1 }, units: { $sum: '$itemCount' } } }]),
+  ]);
+  const showCost = user.permissions.has('product:view_cost');
+  return {
+    from: f, to: t, basis: 'Completed (not cancelled) sales by creation date. Revenue after discounts. Gross profit = revenue − cost snapshot at time of sale.',
+    byChannel: totalsRow, byProduct: byProduct.map((r) => (showCost ? { ...r, grossProfit: r.revenue - r.cost } : { ...r, cost: undefined })),
+  };
+}
+
+module.exports = { summary, salesSeries, trending, salesReport };

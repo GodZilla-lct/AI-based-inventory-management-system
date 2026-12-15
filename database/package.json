@@ -1,0 +1,16 @@
+{
+  "name": "inventory-db",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MongoDB schema, validators and seed data for the AI-driven clothing inventory system",
+  "main": "src/models/index.js",
+  "scripts": {
+    "db:setup": "node src/db/setup.js",
+    "seed": "node seed/seed.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "mongoose": "^9.0.0"
+  }
+}

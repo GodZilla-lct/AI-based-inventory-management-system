@@ -1,0 +1,163 @@
+---
+title: Core data model (50% milestone)
+---
+erDiagram
+    ROLES ||--o{ USERS : "assigned to"
+    LOCATIONS }o--o{ USERS : "works at (locationIds)"
+    RETAILERS |o--o| USERS : "portal login"
+    CATEGORIES ||--o{ PRODUCTS : groups
+    PRODUCTS ||--|{ VARIANTS : "size x colour"
+    VARIANTS ||--o{ STOCK_LEVELS : "balance per location"
+    LOCATIONS ||--o{ STOCK_LEVELS : holds
+    VARIANTS ||--o{ STOCK_MOVEMENTS : "ledger rows"
+    LOCATIONS ||--o{ STOCK_MOVEMENTS : at
+    STOCK_TRANSFERS ||--|{ STOCK_MOVEMENTS : "transfer_out / transfer_in"
+    LOCATIONS ||--o{ STOCK_TRANSFERS : "from / to"
+    LOCATIONS ||--o{ SALES : "sold at"
+    RETAILERS ||--o{ SALES : "retailer orders"
+    SALES ||--|{ STOCK_MOVEMENTS : "sale / cancel_restore"
+    SALES ||--o{ PAYMENTS : "partial payments"
+    PAYMENTS ||--o{ PAYMENTS : "refund of"
+    PAYMENTS ||--o| RECEIPTS : "one signed receipt"
+    RECEIPTS ||--o{ RECEIPTS : "credit note of"
+    SALES ||--o{ SALE_RETURNS : returns
+    SALE_RETURNS ||--o{ STOCK_MOVEMENTS : "sale_return"
+    USERS ||--o{ NOTIFICATIONS : receives
+    USERS ||--o{ AUDIT_LOGS : "actor of"
+    USERS ||--o{ SESSIONS : "refresh tokens"
+
+    CATEGORIES {
+        string slug UK "kurta"
+        string name
+        ObjectId parentId FK
+    }
+    ROLES {
+        string key UK "admin, inventory_manager, shop_manager, salesperson, retailer"
+        string[] permissions "PBAC strings e.g. stock:adjust"
+        string dataScope "all | assigned_locations | own_retailer"
+    }
+    USERS {
+        ObjectId _id PK
+        string email UK
+        string passwordHash "bcrypt, select:false"
+        ObjectId roleId FK
+        string roleKey
+        ObjectId[] locationIds FK "ABAC scope"
+        ObjectId retailerId FK "retailer role only"
+        string status "active | inactive | locked"
+        array deviceTokens "FCM"
+    }
+    LOCATIONS {
+        ObjectId _id PK
+        string code UK "WH, GLB, GRT"
+        string type "warehouse | shop"
+    }
+    PRODUCTS {
+        ObjectId _id PK
+        string styleCode UK "LK-PR"
+        ObjectId categoryId FK
+        string gender
+        string season
+        date launchedAt
+        string status "draft | active | archived"
+    }
+    VARIANTS {
+        ObjectId _id PK
+        string sku UK "LK-PR-M-IND"
+        ObjectId productId FK
+        string size
+        object color
+        int sellingPrice "paisa"
+        int wholesalePrice "paisa"
+        int costPrice "paisa, hidden from sales staff"
+        int minStock
+    }
+    STOCK_LEVELS {
+        ObjectId variantId FK "UK with locationId"
+        ObjectId locationId FK
+        int quantity "cached, never negative"
+        int reserved
+        bool isLow
+    }
+    STOCK_MOVEMENTS {
+        ObjectId _id PK
+        ObjectId variantId FK
+        ObjectId locationId FK
+        string type "sale, receive, transfer_in ..."
+        int quantity "signed delta"
+        int balanceAfter
+        object ref "kind, id, number, lineId"
+        string reason "for adjustments"
+    }
+    STOCK_TRANSFERS {
+        string number UK "TR-00012"
+        ObjectId fromLocationId FK
+        ObjectId toLocationId FK
+        array lines "variant, qty, receivedQty"
+        string status "draft | in_transit | received"
+    }
+    RETAILERS {
+        string code UK "RT-0042"
+        int creditLimit "paisa"
+        int creditTermsDays
+        int balance "cached, sum of open balanceDue"
+        string status "active | on_hold | blocked"
+    }
+    SALES {
+        string number UK "S-10477 / RO-2207"
+        string channel "shop | retailer"
+        ObjectId locationId FK
+        ObjectId retailerId FK
+        array lines "snapshot + returnableQty"
+        int total "paisa"
+        int amountPaid
+        int amountPending
+        int balanceDue
+        string paymentStatus "unpaid | partial | paid | refunded"
+        string status "pending_approval | confirmed | completed | cancelled"
+        string idempotencyKey UK
+    }
+    PAYMENTS {
+        string number UK "PAY-000123"
+        string kind "payment | refund"
+        ObjectId saleId FK
+        string method "cash, cod, bank_transfer, jazzcash ..."
+        int amount "paisa, > 0"
+        string status "pending | completed | failed | refunded"
+        string idempotencyKey UK
+        string providerRef UK "sparse"
+        ObjectId originalPaymentId FK
+    }
+    RECEIPTS {
+        string number UK "R-00921 / CN-00031"
+        string type "receipt | credit_note"
+        ObjectId paymentId FK "UK with type"
+        ObjectId originalReceiptId FK
+        object signedPayload
+        string signature "HMAC-SHA256"
+    }
+    SALE_RETURNS {
+        string number UK "RET-00031"
+        ObjectId saleId FK
+        array lines "qty, condition"
+        int totalValue
+        string refundMode
+    }
+    NOTIFICATIONS {
+        ObjectId userId FK
+        string type "low_stock ..."
+        string dedupeKey "UK per user"
+        date readAt
+    }
+    AUDIT_LOGS {
+        date at
+        object actor "userId, name, roleKey"
+        string action "sale.create"
+        object entity "kind, id, number"
+        array changes "before / after"
+    }
+    SESSIONS {
+        ObjectId userId FK
+        string tokenHash UK
+        date expiresAt "TTL"
+    }

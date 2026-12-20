@@ -4,9 +4,8 @@ import QRCode from 'react-native-qrcode-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getData, errorMessage } from '../api/client';
 import { Button, ErrorText, Loading, Muted, s } from '../components/ui';
-import { C, EASE, METHOD, R, rs } from '../theme';
+import { C, EASE, METHOD, R, WEB_URL, rs } from '../theme';
 
-const WEB_URL = process.env.EXPO_PUBLIC_WEB_URL || 'http://localhost:5173';
 const ease = Easing.bezier(...EASE);
 const Dashed = () => <View style={{ borderTopWidth: 1, borderStyle: 'dashed', borderColor: C.line2 }} />;
 
@@ -53,7 +52,7 @@ export default function ReceiptScreen({ route, navigation }) {
         <Muted>{credit ? 'Refunded' : 'Paid'} by {METHOD[r.method]}{r.tendered ? ` · ${rs(r.tendered)} · change ${rs(r.change)}` : ''}</Muted>
         {!credit && r.balanceAfter > 0 && <Muted>Balance still due: PKR {rs(r.balanceAfter)}</Muted>}
         <View style={[s.row, { backgroundColor: C.raised, borderRadius: R.md, padding: 12, gap: 16 }]}>
-          <View style={{ backgroundColor: '#FFFFFF', padding: 6, borderRadius: R.sm }}><QRCode value={url} size={88} /></View>
+          <View accessible accessibilityRole="image" accessibilityLabel="QR code. Scanning it opens the page that checks this receipt is genuine." style={{ backgroundColor: '#FFFFFF', padding: 6, borderRadius: R.sm }}><QRCode value={url} size={88} /></View>
           <View style={{ flex: 1, gap: 4 }}>
             <Animated.View style={{ alignSelf: 'flex-start', borderWidth: 1.5, borderColor: C.accent, borderRadius: R.tag, paddingHorizontal: 8, paddingVertical: 2, opacity: stamp,
               transform: [{ rotate: stamp.interpolate({ inputRange: [0, 1], outputRange: ['-12deg', '-4deg'] }) }, { scale: stamp.interpolate({ inputRange: [0, 1], outputRange: [1.4, 1] }) }] }}>

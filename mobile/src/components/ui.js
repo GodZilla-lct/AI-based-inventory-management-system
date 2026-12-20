@@ -34,14 +34,22 @@ const tones = () => ({ ok: [C.okBg, C.ok], warn: [C.warnBg, C.warn], crit: [C.cr
 export const Badge = ({ tone = 'neutral', children }) => <View style={[s.badge, { backgroundColor: tones()[tone][0] }]}><Text style={{ color: tones()[tone][1], fontWeight: '500', fontSize: 12 }}>{children}</Text></View>;
 export const SEVERITY = { critical: ['■', 'crit'], warning: ['▲', 'warn'], info: ['◆', 'info'] };
 /** Alert row: a shape in the severity colour on a quiet surface. */
-export function AlertRow({ severity, title, message, style }) {
+const SEVERITY_WORD = { critical: 'Critical', warning: 'Warning', info: 'Info' };
+/** Alert row: a shape in the severity colour on a quiet surface. Read alerts lose the fill instead of fading,
+ * so their text keeps full contrast. With onPress it is one button that screen readers announce in full. */
+export function AlertRow({ severity, title, message, read, onPress, style }) {
   const [mark, key] = SEVERITY[severity] || SEVERITY.info;
-  return (
-    <View style={[s.row, { padding: 12, borderRadius: R.md, backgroundColor: C.raised, gap: 12 }, style]}>
-      <Text style={{ color: C[key], fontSize: 12, width: 16, textAlign: 'center' }}>{mark}</Text>
-      <View style={{ flex: 1 }}><Text style={{ fontWeight: '500', color: C.ink }}>{title}</Text>{message ? <Muted>{message}</Muted> : null}</View>
-    </View>
+  const label = `${read === false ? 'Unread. ' : ''}${SEVERITY_WORD[severity] || 'Info'}: ${title}${message ? `. ${message}` : ''}`;
+  const body = (
+    <>
+      <Text style={{ color: C[key], fontSize: 12, width: 16, textAlign: 'center' }} importantForAccessibility="no">{mark}</Text>
+      <View style={{ flex: 1 }}><Text style={{ fontWeight: read ? '400' : '600', color: C.ink }}>{title}</Text>{message ? <Muted>{message}</Muted> : null}</View>
+      {read === false && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.accent }} />}
+    </>
   );
+  const look = [s.row, { padding: 12, borderRadius: R.md, gap: 12, minHeight: 48 }, read ? { borderWidth: 1, borderColor: C.line2 } : { backgroundColor: C.raised }, style];
+  if (!onPress) return <View style={look} accessible accessibilityLabel={label}>{body}</View>;
+  return <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={read === false ? 'Marks it read' : undefined} style={({ pressed }) => [...look, { opacity: pressed ? 0.85 : 1 }]}>{body}</Pressable>;
 }
 export const Loading = () => <View style={{ padding: 32 }}><ActivityIndicator color={C.ink} /></View>;
 export const ErrorText = ({ children }) => (children ? <View style={s.err} accessibilityLiveRegion="polite"><Text style={{ color: C.crit, fontWeight: '500' }}>{children}</Text></View> : null);
@@ -154,7 +162,7 @@ const makeStyles = () => StyleSheet.create({
   chipText: { fontWeight: '500', color: C.ink },
   badge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: R.tag, alignSelf: 'flex-start' },
   err: { backgroundColor: C.critBg, padding: 12, borderRadius: R.md },
-  input: { minHeight: 48, borderWidth: 1, borderColor: C.line2, borderRadius: R.md, paddingHorizontal: 12, fontSize: 16, backgroundColor: C.card, color: C.ink },
+  input: { minHeight: 48, borderWidth: 1, borderColor: C.lineCtl, borderRadius: R.md, paddingHorizontal: 12, fontSize: 16, backgroundColor: C.card, color: C.ink },
   label: { fontWeight: '500', fontSize: 14, color: C.ink },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   screen: { flex: 1, backgroundColor: C.bg },

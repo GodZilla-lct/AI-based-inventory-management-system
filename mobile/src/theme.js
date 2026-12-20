@@ -2,14 +2,16 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { SecureStore } from './api/client';
 
 // Same tokens as the web app. Day is unbleached cotton, night is the stockroom after closing.
+// Text colours meet 4.5:1 on every surface in both moods (checked December 2026), input edges 3:1.
 // One accent (madder red), indigo as the second data colour, fabric colours for the 3D shelf only.
 const DAY = {
   bg: '#F4F1EB', card: '#FFFDF9', raised: '#EFEBE3', sunk: '#E9E4DA',
-  ink: '#1F1B16', ink2: '#5E554A', muted: '#6F665A', line: 'rgba(31,27,22,0.09)', line2: 'rgba(31,27,22,0.17)',
+  ink: '#1F1B16', ink2: '#5E554A', muted: '#6A6155', line: 'rgba(31,27,22,0.09)', line2: 'rgba(31,27,22,0.17)',
+  lineCtl: 'rgba(31,27,22,0.48)', // input edges: 3:1 against the card
   fill: '#1F1B16', onFill: '#FBF8F3',
   accent: '#B23A26', onAccent: '#FFF8F2', accentInk: '#9A2F1D', accentSoft: 'rgba(178,58,38,0.09)',
   indigo: '#2C4C86',
-  ok: '#2F7A45', okBg: 'rgba(47,122,69,0.10)', warn: '#8A5A00', warnBg: 'rgba(199,150,46,0.16)',
+  ok: '#276B3B', okBg: 'rgba(47,122,69,0.10)', warn: '#8A5A00', warnBg: 'rgba(199,150,46,0.16)',
   crit: '#B3261E', critBg: 'rgba(179,38,30,0.08)', info: '#2C4C86', infoBg: 'rgba(44,76,134,0.08)',
   fabrics: ['#A63A24', '#E6DCC8', '#2D4A80', '#C7962E', '#2E2A26', '#7E8C6A'],
   foldTop: 'rgba(255,255,255,0.22)', foldSide: 'rgba(0,0,0,0.20)', floor: 'rgba(31,27,22,0.10)',
@@ -17,7 +19,8 @@ const DAY = {
 };
 const NIGHT = {
   bg: '#161513', card: '#1C1A18', raised: '#262421', sunk: '#12110F',
-  ink: '#EFE9DE', ink2: '#AAA398', muted: '#8E877C', line: 'rgba(239,233,222,0.08)', line2: 'rgba(239,233,222,0.15)',
+  ink: '#EFE9DE', ink2: '#AAA398', muted: '#9A9388', line: 'rgba(239,233,222,0.08)', line2: 'rgba(239,233,222,0.15)',
+  lineCtl: 'rgba(239,233,222,0.38)',
   fill: '#EFE9DE', onFill: '#1A1815',
   accent: '#E2725B', onAccent: '#1A1210', accentInk: '#EE8C76', accentSoft: 'rgba(226,114,91,0.12)',
   indigo: '#8EA7DD',
@@ -72,4 +75,5 @@ export const pkr = (paisa) => `PKR ${rs(paisa)}`;
 export const time = (d) => new Date(d).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true });
 export const day = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 export const today = () => new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+export const WEB_URL = process.env.EXPO_PUBLIC_WEB_URL || 'http://localhost:5173';
 export const METHOD = { cash: 'Cash', bank_transfer: 'Bank transfer', digital: 'JazzCash / Easypaisa', cod: 'COD' };

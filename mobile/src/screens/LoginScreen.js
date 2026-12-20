@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Linking, Platform, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Rect } from 'react-native-svg';
 import { useAuth } from '../auth/AuthContext';
 import { errorMessage } from '../api/client';
 import { Button, ErrorText, MoodSwitch, Shelf, s } from '../components/ui';
-import { C, R } from '../theme';
+import { C, R, WEB_URL } from '../theme';
 
 // Tracks whether the on-screen keyboard is open, so the header can shrink out of the way.
 function useKeyboardOpen() {
@@ -107,6 +107,12 @@ export default function LoginScreen() {
               <>
                 <Text style={s.muted}>Forgot your password? Ask your admin to reset it.</Text>
                 <Text style={[s.muted, { fontSize: 12 }]}>Demo: gulberg.manager@stocksense.test · Password@123</Text>
+                <View style={[s.row, { gap: 16, flexWrap: 'wrap' }]}>
+                  {[['Privacy policy', '/privacy'], ['Terms of use', '/terms']].map(([label, path]) => (
+                    <Text key={path} accessibilityRole="link" onPress={() => Linking.openURL(`${WEB_URL}${path}`).catch(() => {})}
+                      style={{ color: C.ink2, textDecorationLine: 'underline', paddingVertical: 12, fontSize: 13 }}>{label}</Text>
+                  ))}
+                </View>
               </>
             )}
           </View>

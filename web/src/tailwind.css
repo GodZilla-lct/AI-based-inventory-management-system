@@ -1,0 +1,74 @@
+/* Tailwind for StockSense, added next to styles.css (it does not replace it).
+
+   Where each one is used:
+   - styles.css keeps everything the app already has: the day/night colour tokens,
+     the base type, the keyframe animations, the 3D dispatch truck and the Network map,
+     and every existing page. Unlayered CSS always beats Tailwind's layers, so nothing
+     in styles.css can be overridden by a utility by accident.
+   - Tailwind is for new work: layout and spacing in new screens, and CodeXr UI
+     components (React + Tailwind + TypeScript), which can be pasted in as they are.
+
+   Preflight (Tailwind's global reset) is left out on purpose, because it would restyle
+   the existing pages. Only the one piece that Tailwind border utilities need is kept,
+   and it only touches elements that use a border or divide utility. */
+
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@source "./";
+
+/* `dark:` follows the app's day/night switch (data-theme on <html>), not the OS. */
+@custom-variant dark (&:where([data-theme=night], [data-theme=night] *));
+
+/* The app's own tokens as Tailwind names, so utilities match the look and flip with
+   day/night automatically: bg-card, text-ink, text-muted, border-line, bg-accent,
+   text-pos, rounded-card, font-mono, ease-app, and so on. */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-raised: var(--raised);
+  --color-sunk: var(--sunk);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-fill: var(--fill);
+  --color-on-fill: var(--on-fill);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-on-accent: var(--on-accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-indigo: var(--indigo);
+  --color-indigo-soft: var(--indigo-soft);
+  --color-pos: var(--pos);
+  --color-pos-bg: var(--pos-bg);
+  --color-neg: var(--neg);
+  --color-neg-bg: var(--neg-bg);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-info: var(--info);
+  --color-info-bg: var(--info-bg);
+
+  --font-sans: var(--sans);
+  --font-mono: var(--mono);
+
+  --radius-panel: var(--r-panel);
+  --radius-card: var(--r-card);
+  --radius-ctl: var(--r-ctl);
+  --radius-sm: var(--r-sm);
+  --radius-tag: var(--r-tag);
+
+  --shadow-card: var(--sh-1);
+  --shadow-float: var(--sh-float);
+
+  --ease-app: var(--ease);
+}
+
+@layer base {
+  /* Without preflight, `border` would set a width but no style. This gives elements
+     that use a border/divide utility a solid zero border, the way Tailwind expects. */
+  :where([class*="border"], [class*="divide"]) { border-style: solid; border-width: 0; }
+}

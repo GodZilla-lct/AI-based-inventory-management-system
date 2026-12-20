@@ -12,7 +12,7 @@ export const dt = (d) => new Date(d).toLocaleString('en-GB', { day: 'numeric', m
 export const day = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 export const time = (d) => new Date(d).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true });
 export const asOf = (d = new Date()) => `Data as of ${new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${time(d)}`;
-export const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
+export const today = () => new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 export const initials = (name = '') => name.split(/\s+/).map((s) => s[0]).join('').slice(0, 2).toUpperCase();
 export const METHOD = { cash: 'Cash', bank_transfer: 'Bank transfer', digital: 'JazzCash / Easypaisa', cod: 'COD' };
 export const MOVE = { opening: 'Opening', receive: 'Received', sale: 'Sale', sale_return: 'Return', cancel_restore: 'Cancelled sale', adjustment_in: 'Adjustment', adjustment_out: 'Adjustment', transfer_out: 'Transfer out', transfer_in: 'Transfer in' };

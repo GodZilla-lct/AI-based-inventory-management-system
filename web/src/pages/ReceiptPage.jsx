@@ -2,35 +2,46 @@ import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { QRCodeSVG } from 'qrcode.react';
 import { getData } from '../api/client';
+import { IconPrint } from '../components/icons';
 import { ErrorBox, Loading } from '../components/ui';
 import { dt, METHOD, rs } from '../format';
+
+const Line = ({ label, value, big }) => (
+  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: big ? 18 : 14 }}><span>{label}</span><span className="strong">{value}</span></div>
+);
 
 export function ReceiptPaper({ r }) {
   const verifyUrl = `${window.location.origin}/verify/${r.number}`;
   const credit = r.type === 'credit_note';
   return (
-    <article className="receipt-paper" aria-label={`${credit ? 'Credit note' : 'Receipt'} ${r.number}`}>
-      <div style={{ textAlign: 'center' }}>
-        <div className="strong" style={{ fontFamily: 'Space Grotesk', fontSize: 22 }}>StockSense</div>
-        <div className="small muted">{r.locationName} · {credit ? 'Credit note' : 'Sales receipt'}</div>
-      </div>
-      <div style={{ display: 'flex', justifyContent: 'space-between' }}><b style={{ fontSize: 18 }}>{r.number}</b><span className="small">{dt(r.issuedAt)}</span></div>
-      <div className="small muted">Sale {r.saleNumber} · {r.customerName} · served by {r.issuedByName}</div>
-      {credit && <div className="banner info">Refund against receipt {r.originalReceiptNumber}. The original receipt is unchanged.</div>}
-      <div className="dashed" />
-      {r.items.map((i) => <div key={i.sku} style={{ display: 'flex', gap: 8, fontSize: 14 }}><span style={{ flex: 1 }}>{i.name} × {i.quantity}</span><span>{rs(i.lineTotal)}</span></div>)}
-      <div className="dashed" />
-      <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Sale total (PKR)</span><b>{rs(r.saleTotal)}</b></div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 18 }}><span>{credit ? 'Refunded' : 'Paid now'} · {METHOD[r.method]}</span><b>{credit ? '−' : ''}{rs(r.amount)}</b></div>
-      {r.tendered ? <div className="small muted">Cash {rs(r.tendered)} · change {rs(r.change)}</div> : null}
-      {!credit && r.balanceAfter > 0 && <div className="small">Balance still due: PKR {rs(r.balanceAfter)}</div>}
-      <div className="dashed" />
-      <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-        <QRCodeSVG value={verifyUrl} size={104} aria-label="QR code to verify this receipt" />
-        <div className="small"><b>Digitally stamped</b><br />Scan to check this receipt is genuine and unchanged.<br />Code: <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>{r.verifyCode}</span></div>
-      </div>
-      <p className="small muted" style={{ margin: 0 }}>Receipts cannot be edited. Refunds create a separate credit note. HMAC stamp, not a tax-authority (FBR) invoice.</p>
-    </article>
+    <div className="receipt-stage">
+      <article className="receipt-paper" aria-label={`${credit ? 'Credit note' : 'Receipt'} ${r.number}`}>
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: 20, fontWeight: 600 }}>StockSense</div>
+          <div className="small muted">{r.locationName} · {credit ? 'Credit note' : 'Sales receipt'}</div>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}><span className="mono" style={{ fontSize: 16, fontWeight: 500 }}>{r.number}</span><span className="small muted">{dt(r.issuedAt)}</span></div>
+        <div className="small muted">Sale {r.saleNumber} · {r.customerName} · served by {r.issuedByName}</div>
+        {credit && <div className="banner info">Refund against receipt {r.originalReceiptNumber}. The original receipt is unchanged.</div>}
+        <div className="dashed" />
+        {r.items.map((i) => <div key={i.sku} style={{ display: 'flex', gap: 8, fontSize: 14 }}><span style={{ flex: 1 }}>{i.name} <span className="muted">× {i.quantity}</span></span><span>{rs(i.lineTotal)}</span></div>)}
+        <div className="dashed" />
+        <Line label="Sale total (PKR)" value={rs(r.saleTotal)} />
+        <Line big label={`${credit ? 'Refunded' : 'Paid now'} · ${METHOD[r.method]}`} value={`${credit ? '−' : ''}${rs(r.amount)}`} />
+        {r.tendered ? <div className="small muted">Cash {rs(r.tendered)} · change {rs(r.change)}</div> : null}
+        {!credit && r.balanceAfter > 0 && <div className="small">Balance still due: PKR {rs(r.balanceAfter)}</div>}
+        <div className="dashed" />
+        <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
+          <div className="qr"><QRCodeSVG value={verifyUrl} size={96} aria-label="QR code to verify this receipt" /></div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <span className="stamp">● Digitally stamped</span>
+            <span className="small ink2">Scan to check this receipt is genuine and unchanged</span>
+            <span className="small">Code <span className="mono">{r.verifyCode}</span></span>
+          </div>
+        </div>
+        <p className="small muted" style={{ margin: 0 }}>Receipts cannot be edited. Refunds create a separate credit note. HMAC stamp, not a tax-authority (FBR) invoice.</p>
+      </article>
+    </div>
   );
 }
 
@@ -38,15 +49,15 @@ export default function ReceiptPage() {
   const { id } = useParams();
   const q = useQuery({ queryKey: ['receipt', id], queryFn: () => getData(`/receipts/${id}`) });
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="no-print" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-        <h1 style={{ flex: 1 }}>{q.data?.type === 'receipt' ? <span><span style={{ color: '#1B8A43' }}>●</span> Payment received</span> : 'Receipt'}</h1>
-        <button type="button" className="btn ghost" onClick={() => window.print()}>Print</button>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <div className="no-print" style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+        <h1 style={{ flex: 1 }}>{q.data?.type === 'receipt' ? <span><span className="pos mono" aria-hidden="true" style={{ fontSize: 20, marginRight: 8 }}>●</span>Payment received</span> : 'Receipt'}</h1>
+        <button type="button" className="btn ghost" onClick={() => window.print()}><IconPrint />Print</button>
         {q.data && <Link className="btn ghost" to={`/verify/${q.data.number}`} target="_blank">Check stamp</Link>}
-        <Link className="btn accent" to="/sales">Back to sales</Link>
+        <Link className="btn" to="/sales">Back to sales</Link>
       </div>
       <ErrorBox error={q.error} />
-      {!q.data ? <Loading rows={8} /> : <ReceiptPaper r={q.data} />}
+      {!q.data ? <div className="card" style={{ maxWidth: 460, width: '100%', margin: '0 auto' }}><Loading rows={8} /></div> : <ReceiptPaper r={q.data} />}
     </div>
   );
 }

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getData, post, errorMessage, newKey } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { Button, Card, Chip, ErrorText, H2, Loading, Muted, s } from '../components/ui';
-import { C, pkr, rs } from '../theme';
+import { C, R, pkr, rs } from '../theme';
 
 export default function NewSaleScreen({ navigation }) {
   const { user } = useAuth();
@@ -62,16 +62,15 @@ export default function NewSaleScreen({ navigation }) {
 
   return (
     <SafeAreaView style={s.screen} edges={['top']}>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-        <View><Text accessibilityRole="header" style={{ fontSize: 26, fontWeight: '700' }}>New sale</Text><Muted>{user.locations[0].name}</Muted></View>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+        <View><Text accessibilityRole="header" style={{ color: C.ink, fontSize: 26, fontWeight: '500' }}>New sale</Text><Muted>{user.locations[0].name}</Muted></View>
         <View style={{ gap: 6 }}>
           <Text style={s.label} nativeID="find">Find item</Text>
-          <TextInput accessibilityLabelledBy="find" style={s.input} placeholder="Product name or SKU" value={q} onChangeText={setQ} autoCorrect={false} />
+          <TextInput accessibilityLabelledBy="find" style={s.input} placeholderTextColor={C.muted} placeholder="Product name or SKU" value={q} onChangeText={setQ} autoCorrect={false} />
           {searching && <Loading />}
           {results.map((p) => (
-            <Pressable key={p.productId} onPress={() => pick(p)} accessibilityRole="button" style={{ backgroundColor: '#fff', padding: 14, borderRadius: 14, minHeight: 52 }}>
-              <Text style={{ fontWeight: '600' }}>{p.name}</Text><Muted>{p.code} · PKR {rs(p.variants[0]?.sellingPrice)} · {p.variants.reduce((a, v) => a + v.available, 0)} here</Muted>
+            <Pressable key={p.productId} onPress={() => pick(p)} accessibilityRole="button" style={{ backgroundColor: C.card, borderWidth: 1, borderColor: C.line, padding: 12, borderRadius: R.md, minHeight: 52 }}>
+              <Text style={{ color: C.ink, fontWeight: '500' }}>{p.name}</Text><Muted>{p.code} · PKR {rs(p.variants[0]?.sellingPrice)} · {p.variants.reduce((a, v) => a + v.available, 0)} here</Muted>
             </Pressable>
           ))}
         </View>
@@ -87,9 +86,9 @@ export default function NewSaleScreen({ navigation }) {
                 const left = v.available - inCart(v._id);
                 return (
                   <Pressable key={v._id} disabled={left < 1} onPress={() => { setSize(v.size); setQty(1); }} accessibilityRole="button" accessibilityState={{ selected: size === v.size, disabled: left < 1 }} accessibilityLabel={`Size ${v.size}, ${left} in stock`}
-                    style={{ minWidth: 64, minHeight: 56, borderRadius: 12, borderWidth: 1, borderColor: size === v.size ? C.ink : C.line2, backgroundColor: size === v.size ? C.ink : left < 1 ? C.soft : '#fff', alignItems: 'center', justifyContent: 'center', opacity: left < 1 ? 0.5 : 1 }}>
-                    <Text style={{ fontWeight: '700', color: size === v.size ? '#fff' : C.ink }}>{v.size}</Text>
-                    <Text style={{ fontSize: 12, color: size === v.size ? '#fff' : left < v.minStock ? C.warn : C.muted }}>{left < 1 ? 'none' : left}</Text>
+                    style={{ minWidth: 64, minHeight: 56, borderRadius: R.md, borderWidth: 1, borderColor: size === v.size ? C.fill : C.line2, backgroundColor: size === v.size ? C.fill : left < 1 ? C.raised : C.card, alignItems: 'center', justifyContent: 'center', opacity: left < 1 ? 0.5 : 1 }}>
+                    <Text style={{ fontWeight: '500', color: size === v.size ? C.onFill : C.ink }}>{v.size}</Text>
+                    <Text style={{ fontSize: 12, color: size === v.size ? C.onFill : left < v.minStock ? C.warn : C.muted }}>{left < 1 ? 'none' : left}</Text>
                   </Pressable>
                 );
               })}
@@ -98,9 +97,9 @@ export default function NewSaleScreen({ navigation }) {
               <>
                 <View style={s.row}>
                   <Text style={[s.label, { flex: 1 }]}>Quantity</Text>
-                  <Pressable onPress={() => setQty(Math.max(1, qty - 1))} accessibilityRole="button" accessibilityLabel="One less" style={stepper}><Text style={{ fontSize: 22 }}>−</Text></Pressable>
-                  <Text accessibilityLiveRegion="polite" style={{ fontSize: 20, fontWeight: '700', minWidth: 30, textAlign: 'center' }}>{qty}</Text>
-                  <Pressable onPress={() => setQty(Math.min(max, qty + 1))} disabled={qty >= max} accessibilityRole="button" accessibilityLabel="One more" style={[stepper, qty >= max && { opacity: 0.4 }]}><Text style={{ fontSize: 22 }}>+</Text></Pressable>
+                  <Pressable onPress={() => setQty(Math.max(1, qty - 1))} accessibilityRole="button" accessibilityLabel="One less" style={stepper()}><Text style={{ color: C.ink, fontSize: 22 }}>−</Text></Pressable>
+                  <Text accessibilityLiveRegion="polite" style={{ color: C.ink, fontSize: 20, fontWeight: '500', minWidth: 30, textAlign: 'center' }}>{qty}</Text>
+                  <Pressable onPress={() => setQty(Math.min(max, qty + 1))} disabled={qty >= max} accessibilityRole="button" accessibilityLabel="One more" style={[stepper(), qty >= max && { opacity: 0.4 }]}><Text style={{ color: C.ink, fontSize: 22 }}>+</Text></Pressable>
                 </View>
                 {qty >= max && <Muted style={{ color: C.warn }}>That's all {variant.available} in this shop. Ask the assistant or request a transfer for more.</Muted>}
                 <Button title={`Add to cart · ${pkr(variant.sellingPrice * qty)}`} onPress={add} />
@@ -113,19 +112,19 @@ export default function NewSaleScreen({ navigation }) {
           {cart.length === 0 && <Muted>Search for an item to start.</Muted>}
           {cart.map((c) => (
             <View key={c._id} style={[s.row, { paddingVertical: 6 }]}>
-              <View style={{ flex: 1 }}><Text style={{ fontWeight: '600' }}>{c.name}</Text><Muted>{c.size} / {c.color} × {c.qty}</Muted></View>
-              <Text style={{ fontWeight: '700' }}>{rs(c.sellingPrice * c.qty)}</Text>
-              <Pressable onPress={() => setCart(cart.filter((x) => x._id !== c._id))} accessibilityRole="button" accessibilityLabel={`Remove ${c.name}`} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 18 }}>×</Text></Pressable>
+              <View style={{ flex: 1 }}><Text style={{ color: C.ink, fontWeight: '500' }}>{c.name}</Text><Muted>{c.size} / {c.color} × {c.qty}</Muted></View>
+              <Text style={{ color: C.ink, fontWeight: '500' }}>{rs(c.sellingPrice * c.qty)}</Text>
+              <Pressable onPress={() => setCart(cart.filter((x) => x._id !== c._id))} accessibilityRole="button" accessibilityLabel={`Remove ${c.name}`} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: C.ink, fontSize: 18 }}>×</Text></Pressable>
             </View>
           ))}
-          <View style={[s.row, { borderTopWidth: 1, borderTopColor: C.line, paddingTop: 10 }]}><Text style={{ flex: 1, fontSize: 18 }}>Total</Text><Text style={{ fontSize: 22, fontWeight: '700' }}>{pkr(total)}</Text></View>
+          <View style={[s.row, { borderTopWidth: 1, borderTopColor: C.line, paddingTop: 10 }]}><Text style={{ color: C.ink, flex: 1, fontSize: 18 }}>Total</Text><Text style={{ color: C.ink, fontSize: 22, fontWeight: '500' }}>{pkr(total)}</Text></View>
           {cart.length > 0 && (
             <>
               <View style={{ flexDirection: 'row', gap: 8 }}><Chip label="Cash" selected={method === 'cash'} onPress={() => setMethod('cash')} /><Chip label="JazzCash / Easypaisa" selected={method === 'digital'} onPress={() => setMethod('digital')} /></View>
               {method === 'cash' && (
                 <View style={{ gap: 6 }}>
                   <Text style={s.label} nativeID="cash">Cash received (PKR)</Text>
-                  <TextInput accessibilityLabelledBy="cash" style={s.input} keyboardType="number-pad" placeholder={`Exact: ${rs(total)}`} value={tendered} onChangeText={(t) => setTendered(t.replace(/\D/g, ''))} />
+                  <TextInput accessibilityLabelledBy="cash" style={s.input} keyboardType="number-pad" placeholderTextColor={C.muted} placeholder={`Exact: ${rs(total)}`} value={tendered} onChangeText={(t) => setTendered(t.replace(/\D/g, ''))} />
                   {tendered ? <Muted style={{ color: tenderedPaisa < total ? C.crit : C.ink }}>{tenderedPaisa < total ? 'Less than the total' : `Change: PKR ${rs(tenderedPaisa - total)}`}</Muted> : null}
                 </View>
               )}
@@ -135,8 +134,8 @@ export default function NewSaleScreen({ navigation }) {
           <Button title={`Take payment${cart.length ? ` · ${pkr(total)}` : ''}`} variant="accent" disabled={!cart.length || (method === 'cash' && tenderedPaisa < total)} loading={busy} onPress={pay} />
         </Card>
       </ScrollView>
-      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
-const stepper = { width: 48, height: 48, borderRadius: 12, backgroundColor: C.soft, alignItems: 'center', justifyContent: 'center' };
+// A function, so it picks up the current mood's colours.
+const stepper = () => ({ width: 48, height: 48, borderRadius: R.md, backgroundColor: C.raised, alignItems: 'center', justifyContent: 'center' });

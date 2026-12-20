@@ -5,7 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>StockSense</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <script>
+      // Set day or night before first paint so the page never flashes the wrong mood.
+      (function () {
+        var m = localStorage.getItem('ss-mood') || 'auto';
+        var h = new Date().getHours();
+        var night = m === 'night' || (m === 'auto' && (h >= 19 || h < 6));
+        document.documentElement.dataset.theme = night ? 'night' : 'day';
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

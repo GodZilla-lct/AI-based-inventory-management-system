@@ -4,7 +4,9 @@ import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tansta
 import { get, getData, patch, post, errorMessage, newKey } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { TopBar } from '../components/Layout';
-import { Badge, Drawer, Empty, ErrorBox, Field, Loading, MoneyInput, Pager, PAY_STATE, PAYMENT_STATUS, StateBadge, Tabs, useToast } from '../components/ui';
+import { Badge, Drawer, Empty, ErrorBox, Field, Loading, MoneyInput, Pager, PAY_STATE, PAYMENT_STATUS, RemoveButton, StateBadge, Tabs, useToast } from '../components/ui';
+import { IconMinus, IconPlus } from '../components/icons';
+import DispatchTracker from '../components/DispatchTracker';
 import { VariantPicker } from './Stock';
 import { asOf, day, dt, METHOD, pkr, rs, toPaisa } from '../format';
 
@@ -30,8 +32,8 @@ export default function Sales() {
       <div className="card-head">
         <Tabs label="Sales views" value={tab} onChange={setTab} tabs={tabs} />
         <div style={{ flex: 1 }} />
-        {can('sale:create') && <button type="button" className="btn ghost" onClick={() => setNewSale(true)}>+ New shop sale</button>}
-        {can('order:create') && <button type="button" className="btn accent" onClick={() => setNewOrder(true)}>+ New retailer order</button>}
+        {can('sale:create') && <button type="button" className="btn ghost" onClick={() => setNewSale(true)}><IconPlus />New shop sale</button>}
+        {can('order:create') && <button type="button" className="btn accent" onClick={() => setNewOrder(true)}><IconPlus />New retailer order</button>}
       </div>
       {tab === 'shop' && <SalesList channel="shop" onToast={setToast} />}
       {tab === 'retailer' && <SalesList channel="retailer" onToast={setToast} />}
@@ -61,7 +63,7 @@ function SalesList({ channel, onToast }) {
           {channel === 'retailer' && [['', 'All'], ['unpaid,partial', 'Balance due'], ['paid', 'Paid'], ['refunded', 'Refunded']].map(([v, l]) => <button key={v} type="button" className="chip" aria-pressed={pay === v} onClick={() => { setPay(v); setPage(1); }}>{l}</button>)}
         </div>
         <ErrorBox error={list.error} />
-        {!list.data ? <Loading rows={8} /> : list.data.data.length === 0 ? <Empty>No sales found.</Empty> : (
+        {!list.data ? <Loading rows={8} /> : list.data.data.length === 0 ? <Empty>No sales found</Empty> : (
           <div className="table-wrap">
             <table className="t" style={{ minWidth: 620 }}>
               <thead><tr><th scope="col">{channel === 'shop' ? 'Sale' : 'Order'}</th><th scope="col">{channel === 'shop' ? 'Shop' : 'Retailer'}</th><th scope="col" className="num">Total</th>{channel === 'retailer' && <th scope="col" className="num">Balance</th>}<th scope="col">Payment</th>{channel === 'retailer' ? <th scope="col">Dispatch</th> : <th scope="col">By</th>}</tr></thead>
@@ -106,22 +108,26 @@ function SaleDetail({ id, onToast }) {
     <section className="card panel" aria-label={`${s.number} details`}>
       <div><h2>{s.number}{s.retailer ? ` · ${s.retailer.name}` : ` · ${s.location?.name}`}</h2>
         <div className="small muted">{s.itemCount} pcs · {s.lineItems.length} variants · entered by {s.createdByName} · {dt(s.createdAt)}</div></div>
+      {s.channel === 'retailer' && s.dispatchStatus !== 'none' && <DispatchTracker status={s.dispatchStatus} items={s.itemCount} to={s.retailer?.name} />}
+      {s.channel === 'retailer' && s.status === 'completed' && can('order:create') && (
+        <Field label="Dispatch status" id="ds"><select id="ds" className="input" value={s.dispatchStatus} onChange={(e) => dispatch.mutate(e.target.value)}>{['confirmed', 'packed', 'dispatched', 'delivered'].map((d) => <option key={d} value={d}>{DISPATCH[d]}</option>)}</select></Field>
+      )}
       {s.status === 'cancelled' && <div className="banner error">Cancelled {dt(s.cancelledAt)}: {s.cancelReason}. Stock was restored.</div>}
       <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span>Paid {rs(s.amountPaid)} of {rs(net)}{s.returnedAmount ? ` (after ${rs(s.returnedAmount)} returned)` : ''}</span><b>{paidPct}%</b></div>
-        <div className="progress" style={{ marginTop: 6 }}><div style={{ width: `${paidPct}%`, background: '#141414' }} /></div>
-        {s.amountPending > 0 && <div className="small" style={{ marginTop: 6, color: '#8A4B00' }}>◆ {pkr(s.amountPending)} pending confirmation</div>}
+        <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span>Paid {rs(s.amountPaid)} of {rs(net)}{s.returnedAmount ? ` (after ${rs(s.returnedAmount)} returned)` : ''}</span><span className="strong">{paidPct}%</span></div>
+        <div className="progress" style={{ marginTop: 8 }}><div style={{ width: `${paidPct}%` }} /></div>
+        {s.amountPending > 0 && <div className="small warn-t" style={{ marginTop: 8 }}><span className="mono" aria-hidden="true">◆</span> {pkr(s.amountPending)} pending confirmation</div>}
       </div>
-      {s.channel === 'retailer' && s.status === 'completed' && <div className="kpi grey" style={{ padding: 14 }}><span className="small">Balance due</span><span className="big" style={{ fontSize: 26 }}>{pkr(s.balanceDue)}</span>{s.dueDate && <span className="small">Due {day(s.dueDate)}</span>}</div>}
+      {s.channel === 'retailer' && s.status === 'completed' && <div className="stat-mini"><span className="small ink2">Balance due</span><b style={{ fontSize: 24 }}>{pkr(s.balanceDue)}</b>{s.dueDate && <span className="small muted">Due {day(s.dueDate)}</span>}</div>}
       <details><summary className="strong" style={{ cursor: 'pointer' }}>Items ({s.lineItems.length})</summary>
-        {s.lineItems.map((l) => <div key={l.variantId} className="list-row small"><span style={{ flex: 1 }}>{l.name} <span className="sku">{l.sku}</span></span><span>{l.quantity} × {rs(l.unitPrice)}{l.returnedQty ? <span className="muted"> · {l.returnedQty} returned</span> : ''}</span><b style={{ width: 80, textAlign: 'right' }}>{rs(l.lineTotal)}</b></div>)}
+        {s.lineItems.map((l) => <div key={l.variantId} className="list-row small"><span style={{ flex: 1 }}>{l.name} <span className="sku">{l.sku}</span></span><span>{l.quantity} × {rs(l.unitPrice)}{l.returnedQty ? <span className="muted"> · {l.returnedQty} returned</span> : ''}</span><span className="strong tabular" style={{ width: 80, textAlign: 'right' }}>{rs(l.lineTotal)}</span></div>)}
       </details>
       <h3>Payments</h3>
-      {s.payments.length === 0 && <div className="muted small">No payments yet.</div>}
+      {s.payments.length === 0 && <div className="muted small">No payments yet</div>}
       {s.payments.map((p) => (
         <div key={p._id} className="list-row">
           <div style={{ flex: 1 }}>
-            <div className="strong small">{p.kind === 'refund' ? '↺ Refund · ' : ''}{METHOD[p.method]}{p.provider ? ` (${p.provider})` : ''}{p.receiptNumber ? <> · <Link to={`/receipts/${p.receiptNumber}`}>{p.receiptNumber}</Link></> : ''}</div>
+            <div className="strong small">{p.kind === 'refund' ? <><span className="mono" aria-hidden="true">↺</span> Refund · </> : ''}{METHOD[p.method]}{p.provider ? ` (${p.provider})` : ''}{p.receiptNumber ? <> · <Link to={`/receipts/${p.receiptNumber}`}>{p.receiptNumber}</Link></> : ''}</div>
             <div className="small muted">{day(p.createdAt)} · {p.recordedByName}{p.reference ? ` · ref ${p.reference}` : ''}</div>
           </div>
           <div style={{ textAlign: 'right' }}><div className="strong">{p.kind === 'refund' ? '−' : ''}{rs(p.amount)}</div><StateBadge map={PAYMENT_STATUS} value={p.status} /></div>
@@ -131,7 +137,7 @@ function SaleDetail({ id, onToast }) {
           {p.status === 'completed' && p.kind !== 'refund' && !s.returnedAmount && s.status === 'completed' && can('payment:refund') && s.channel === 'retailer' && <button type="button" className="btn sm ghost" onClick={() => { if (window.confirm(`Refund ${pkr(p.amount)}? A credit note will be issued.`)) refund.mutate({ pid: p._id }); }}>Refund</button>}
         </div>
       ))}
-      {s.receipts.filter((r) => r.type === 'credit_note').map((r) => <div key={r._id} className="small">↺ Credit note <Link to={`/receipts/${r.number}`}>{r.number}</Link> for {pkr(r.amount)} (original {r.originalReceiptNumber})</div>)}
+      {s.receipts.filter((r) => r.type === 'credit_note').map((r) => <div key={r._id} className="small"><span className="mono" aria-hidden="true">↺</span> Credit note <Link to={`/receipts/${r.number}`}>{r.number}</Link> for {pkr(r.amount)} (original {r.originalReceiptNumber})</div>)}
       {s.returns?.length > 0 && <>
         <h3>Returns</h3>
         {s.returns.map((r) => (
@@ -147,10 +153,7 @@ function SaleDetail({ id, onToast }) {
       </>}
       {open && can('payment:record') && <RecordPayment sale={s} onDone={(r) => { refresh(); onToast(r.receipt ? `Recorded. Receipt ${r.receipt.number} issued.` : 'Recorded as pending until confirmed.'); }} />}
       {s.retailer && s.status === 'completed' && (
-        <div className="banner info">◆ Credit limit {pkr(s.retailer.creditLimit)} · used {pkr(s.retailer.balance)} ({s.retailer.creditLimit ? Math.round((s.retailer.balance / s.retailer.creditLimit) * 100) : 0}%). New orders over the limit need an admin.</div>
-      )}
-      {s.channel === 'retailer' && s.status === 'completed' && can('order:create') && (
-        <Field label="Dispatch status" id="ds"><select id="ds" className="input" value={s.dispatchStatus} onChange={(e) => dispatch.mutate(e.target.value)}>{['confirmed', 'packed', 'dispatched', 'delivered'].map((d) => <option key={d} value={d}>{DISPATCH[d]}</option>)}</select></Field>
+        <div className="banner info"><span className="mono" aria-hidden="true">◆</span> Credit limit {pkr(s.retailer.creditLimit)} · used {pkr(s.retailer.balance)} ({s.retailer.creditLimit ? Math.round((s.retailer.balance / s.retailer.creditLimit) * 100) : 0}%). New orders over the limit need an admin.</div>
       )}
       {returnable && can('sale:return') && <button type="button" className="btn" onClick={() => setReturning(true)}>Return items</button>}
       {s.status === 'completed' && !s.returnedAmount && can('sale:cancel') && (user.dataScope === 'all' || s.channel === 'shop') && <button type="button" className="btn ghost" onClick={() => setCancelling(true)}>Cancel {s.channel === 'shop' ? 'sale' : 'order'} and restore stock</button>}
@@ -171,7 +174,7 @@ function RecordPayment({ sale, onDone }) {
   const m = useMutation({ mutationFn: () => post(`/sales/${sale._id}/payments`, { method, amount: paisa, reference: reference || undefined, wallet: method === 'digital' ? 'jazzcash' : undefined, idempotencyKey: `${key}-${paisa}-${method}` }), onSuccess: onDone });
   const err = paisa > max ? `Max ${rs(max)}.` : '';
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (!err && paisa > 0) m.mutate(); }} style={{ display: 'flex', flexDirection: 'column', gap: 10, background: '#F7F7F5', padding: 14, borderRadius: 14 }}>
+    <form className="inset" onSubmit={(e) => { e.preventDefault(); if (!err && paisa > 0) m.mutate(); }}>
       <h3>Record a payment</h3>
       <div className="seg" role="group" aria-label="Payment method">
         {['cash', 'bank_transfer', 'digital', 'cod'].map((mth) => <button key={mth} type="button" aria-pressed={method === mth} onClick={() => setMethod(mth)}>{METHOD[mth]}</button>)}
@@ -222,7 +225,7 @@ function ReturnItems({ sale, onClose, onDone }) {
       {value > 0 && <div className="banner info">Return value {pkr(value)}.{owed > 0 ? ` ${pkr(Math.min(owed, value))} comes off the balance still owed.` : ''}{refund > 0 ? ` ${pkr(refund)} is paid back.` : ''}</div>}
       {refund > 0 && <div className="seg" role="group" aria-label="Refund method">{['cash', 'bank_transfer', 'digital'].map((mth) => <button key={mth} type="button" aria-pressed={refundMethod === mth} onClick={() => setRefundMethod(mth)}>{METHOD[mth]}</button>)}</div>}
       {m.error && <div className="banner error" role="alert">{errorMessage(m.error)}</div>}
-      <div style={{ display: 'flex', gap: 10 }}><button type="button" className="btn accent" disabled={!picked.length || tooMany || m.isPending} onClick={() => m.mutate()}>{m.isPending ? 'Saving…' : (() => { const n = picked.reduce((c, r) => c + Number(r.qty), 0); return `Return ${n} ${n === 1 ? 'item' : 'items'}`; })()}</button><button type="button" className="btn ghost" onClick={onClose}>Close</button></div>
+      <div style={{ display: 'flex', gap: 12 }}><button type="button" className="btn accent" disabled={!picked.length || tooMany || m.isPending} onClick={() => m.mutate()}>{m.isPending ? 'Saving…' : (() => { const n = picked.reduce((c, r) => c + Number(r.qty), 0); return `Return ${n} ${n === 1 ? 'item' : 'items'}`; })()}</button><button type="button" className="btn ghost" onClick={onClose}>Close</button></div>
     </Drawer>
   );
 }
@@ -235,7 +238,7 @@ function CancelSale({ sale, onClose, onDone }) {
       <p style={{ margin: 0 }}>This puts all {sale.itemCount} items back into stock at {sale.location?.name}, refunds {pkr(sale.amountPaid)} with credit notes, and voids any pending payment. Receipts already issued stay unchanged.</p>
       <Field label="Reason *" id="cr"><input id="cr" className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Customer returned the items" /></Field>
       {m.error && <div className="banner error" role="alert">{errorMessage(m.error)}</div>}
-      <div style={{ display: 'flex', gap: 10 }}><button type="button" className="btn danger" disabled={reason.trim().length < 3 || m.isPending} onClick={() => m.mutate()}>{m.isPending ? 'Cancelling…' : 'Cancel and restore stock'}</button><button type="button" className="btn ghost" onClick={onClose}>Keep it</button></div>
+      <div style={{ display: 'flex', gap: 12 }}><button type="button" className="btn danger" disabled={reason.trim().length < 3 || m.isPending} onClick={() => m.mutate()}>{m.isPending ? 'Cancelling…' : 'Cancel and restore stock'}</button><button type="button" className="btn ghost" onClick={onClose}>Keep it</button></div>
     </Drawer>
   );
 }
@@ -276,18 +279,18 @@ function NewRetailerOrder({ onClose, onDone }) {
           <div style={{ flex: 1 }}><div className="strong">{i.label}</div><div className="sku">{i.sku} · {i.available} in stock · PKR {rs(i.wholesalePrice)} each</div></div>
           <label className="sr-only" htmlFor={`ri-${i._id}`}>Quantity</label>
           <input id={`ri-${i._id}`} className="input" style={{ width: 80 }} inputMode="numeric" value={i.qty} aria-invalid={Number(i.qty) > i.available} onChange={(e) => setItems(items.map((x) => (x._id === i._id ? { ...x, qty: e.target.value.replace(/\D/g, '') } : x)))} />
-          <b style={{ width: 90, textAlign: 'right' }}>{rs(i.wholesalePrice * (Number(i.qty) || 0))}</b>
-          <button type="button" className="btn sm ghost" aria-label={`Remove ${i.label}`} onClick={() => setItems(items.filter((x) => x._id !== i._id))}>✕</button>
+          <span className="strong tabular" style={{ width: 88, textAlign: 'right' }}>{rs(i.wholesalePrice * (Number(i.qty) || 0))}</span>
+          <RemoveButton label={`Remove ${i.label}`} onClick={() => setItems(items.filter((x) => x._id !== i._id))} />
         </div>
       ))}
       {items.some((i) => Number(i.qty) > i.available) && <div className="err">Some quantities are more than the stock at this location.</div>}
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 18 }}><span>Total</span><b>{pkr(total)}</b></div>
+      <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 18 }}><span>Total</span><span className="strong">{pkr(total)}</span></div>
       <h3>Upfront payment (optional)</h3>
       <div className="seg" role="group" aria-label="Upfront payment method">
         {['', 'cash', 'bank_transfer', 'digital', 'cod'].map((mth) => <button key={mth || 'none'} type="button" aria-pressed={payMethod === mth} onClick={() => setPayMethod(mth)}>{mth ? METHOD[mth] : 'None (credit)'}</button>)}
       </div>
       {payMethod && <Field label="Amount (PKR)" id="ro-a" error={upfront > total ? 'More than the total.' : ''}><MoneyInput id="ro-a" value={payAmount} onChange={setPayAmount} /></Field>}
-      {r && willOwe > r.creditLimit && <div className="banner error">◆ This takes {r.name} to {pkr(willOwe)}, over the {pkr(r.creditLimit)} limit. Only a user with credit override can place it.</div>}
+      {r && willOwe > r.creditLimit && <div className="banner error"><span className="mono" aria-hidden="true">■</span> This takes {r.name} to {pkr(willOwe)}, over the {pkr(r.creditLimit)} limit. Only a user with credit override can place it.</div>}
       <Field label="Note" id="ro-n"><input id="ro-n" className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
       {m.error && <div className="banner error" role="alert">{errorMessage(m.error)}</div>}
       <button type="button" className="btn accent" disabled={!retailerId || !items.length || items.some((i) => !Number(i.qty) || Number(i.qty) > i.available) || upfront > total || m.isPending} onClick={() => m.mutate()}>{m.isPending ? 'Saving…' : `Place order · ${pkr(total)}`}</button>
@@ -319,17 +322,17 @@ function NewShopSale({ onClose }) {
       {cart.map((i) => (
         <div key={i._id} className="list-row">
           <div style={{ flex: 1 }}><div className="strong">{i.label}</div><div className="sku">PKR {rs(i.sellingPrice)} · {i.available} here</div></div>
-          <button type="button" className="btn sm ghost" aria-label="One less" onClick={() => setCart(cart.map((x) => (x._id === i._id ? { ...x, qty: Math.max(1, x.qty - 1) } : x)))}>−</button>
-          <b aria-live="polite">{i.qty}</b>
-          <button type="button" className="btn sm ghost" aria-label="One more" disabled={i.qty >= i.available} onClick={() => setCart(cart.map((x) => (x._id === i._id ? { ...x, qty: x.qty + 1 } : x)))}>+</button>
-          <button type="button" className="btn sm ghost" aria-label={`Remove ${i.label}`} onClick={() => setCart(cart.filter((x) => x._id !== i._id))}>✕</button>
+          <button type="button" className="btn sm ghost icon" aria-label="One less" onClick={() => setCart(cart.map((x) => (x._id === i._id ? { ...x, qty: Math.max(1, x.qty - 1) } : x)))}><IconMinus /></button>
+          <span className="strong tabular" style={{ minWidth: 24, textAlign: 'center' }} aria-live="polite">{i.qty}</span>
+          <button type="button" className="btn sm ghost icon" aria-label="One more" disabled={i.qty >= i.available} onClick={() => setCart(cart.map((x) => (x._id === i._id ? { ...x, qty: x.qty + 1 } : x)))}><IconPlus /></button>
+          <RemoveButton label={`Remove ${i.label}`} onClick={() => setCart(cart.filter((x) => x._id !== i._id))} />
         </div>
       ))}
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 20 }}><span>Total</span><b>{pkr(total)}</b></div>
+      <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 20 }}><span>Total</span><span className="strong">{pkr(total)}</span></div>
       <div className="seg" role="group" aria-label="Payment method"><button type="button" aria-pressed={method === 'cash'} onClick={() => setMethod('cash')}>Cash</button><button type="button" aria-pressed={method === 'digital'} onClick={() => setMethod('digital')}>JazzCash / Easypaisa</button></div>
       {method === 'cash' && <Field label="Cash received (PKR)" id="ns-t" hint={tendered && change >= 0 ? `Change: PKR ${rs(change)}` : 'Leave empty for exact cash'} error={tendered && change < 0 ? 'Less than the total.' : ''}><MoneyInput id="ns-t" value={tendered} onChange={setTendered} /></Field>}
       {m.error && <div className="banner error" role="alert">{errorMessage(m.error)}</div>}
-      <button type="button" className="btn accent" style={{ height: 52 }} disabled={!cart.length || m.isPending || (method === 'cash' && tendered && change < 0)} onClick={() => m.mutate()}>{m.isPending ? 'Taking payment…' : `Take payment · ${pkr(total)}`}</button>
+      <button type="button" className="btn accent" style={{ height: 48 }} disabled={!cart.length || m.isPending || (method === 'cash' && tendered && change < 0)} onClick={() => m.mutate()}>{m.isPending ? 'Taking payment…' : `Take payment · ${pkr(total)}`}</button>
     </Drawer>
   );
 }
@@ -347,11 +350,11 @@ function ReceiptsList() {
         <input id="rq" className="input" style={{ width: 200 }} placeholder="R-00921 or S-10477" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
         {[['', 'All'], ['receipt', 'Receipts'], ['credit_note', 'Credit notes']].map(([v, l]) => <button key={v} type="button" className="chip" aria-pressed={type === v} onClick={() => { setType(v); setPage(1); }}>{l}</button>)}
       </div>
-      {!list.data ? <Loading rows={8} /> : list.data.data.length === 0 ? <Empty>No receipts found.</Empty> : (
+      {!list.data ? <Loading rows={8} /> : list.data.data.length === 0 ? <Empty>No receipts found</Empty> : (
         <div className="table-wrap"><table className="t" style={{ minWidth: 700 }}>
           <thead><tr><th scope="col">Number</th><th scope="col">Sale</th><th scope="col">Customer</th><th scope="col">Method</th><th scope="col" className="num">Amount</th><th scope="col">Issued</th><th scope="col">Stamp</th></tr></thead>
           <tbody>{list.data.data.map((r) => (
-            <tr key={r._id}><th scope="row"><Link to={`/receipts/${r.number}`} className="strong">{r.number}</Link>{r.type === 'credit_note' && <div className="sku">credit note for {r.originalReceiptNumber}</div>}</th><td>{r.saleNumber}</td><td>{r.customerName}</td><td>{METHOD[r.method]}</td><td className="num">{r.type === 'credit_note' ? '−' : ''}{rs(r.amount)}</td><td className="small">{dt(r.issuedAt)} · {r.issuedByName}</td><td className="small" style={{ fontFamily: 'monospace' }}>{r.verifyCode}</td></tr>
+            <tr key={r._id}><th scope="row"><Link to={`/receipts/${r.number}`} className="strong mono" style={{ fontSize: 13 }}>{r.number}</Link>{r.type === 'credit_note' && <div className="sku">credit note for {r.originalReceiptNumber}</div>}</th><td>{r.saleNumber}</td><td>{r.customerName}</td><td>{METHOD[r.method]}</td><td className="num">{r.type === 'credit_note' ? '−' : ''}{rs(r.amount)}</td><td className="small">{dt(r.issuedAt)} · {r.issuedByName}</td><td className="mono">{r.verifyCode}</td></tr>
           ))}</tbody>
         </table></div>
       )}
@@ -367,7 +370,7 @@ function Retailers({ onToast }) {
   const list = useQuery({ queryKey: ['retailers'], queryFn: () => getData('/retailers') });
   return (
     <section className="card">
-      <div className="card-head"><h2>Retailers</h2>{can('retailer:write') && <button type="button" className="btn" onClick={() => setEditing({})}>+ New retailer</button>}</div>
+      <div className="card-head"><h2>Retailers</h2>{can('retailer:write') && <button type="button" className="btn" onClick={() => setEditing({})}><IconPlus />New retailer</button>}</div>
       {!list.data ? <Loading rows={8} /> : (
         <div className="table-wrap"><table className="t" style={{ minWidth: 760 }}>
           <thead><tr><th scope="col">Retailer</th><th scope="col">Contact</th><th scope="col" className="num">Balance due</th><th scope="col" className="num">Credit limit</th><th scope="col">Used</th><th scope="col" className="num">Overdue</th><th scope="col">Terms</th><th scope="col"><span className="sr-only">Edit</span></th></tr></thead>
@@ -376,7 +379,7 @@ function Retailers({ onToast }) {
             return (
               <tr key={r._id}><th scope="row"><div className="strong">{r.name}</div><div className="sku">{r.city}{r.status !== 'active' ? ' · inactive' : ''}</div></th><td className="small">{r.contactName}<br />{r.phone}</td>
                 <td className="num strong">{rs(r.balance)}</td><td className="num">{rs(r.creditLimit)}</td>
-                <td style={{ minWidth: 120 }}><div className="progress"><div style={{ width: `${Math.min(100, used)}%`, background: used > 100 ? '#A3231A' : used > 80 ? '#FF5A1F' : '#141414' }} /></div><span className="small">{used > 100 ? '■ Over limit · ' : ''}{used}%</span></td>
+                <td style={{ minWidth: 120 }}><div className="progress"><div style={{ width: `${Math.min(100, used)}%`, background: used > 100 ? 'var(--neg)' : used > 80 ? 'var(--accent)' : 'var(--ink)' }} /></div><span className={`small tabular ${used > 100 ? 'neg' : 'muted'}`}>{used > 100 ? <><span className="mono" aria-hidden="true">■</span> Over limit · </> : ''}{used}%</span></td>
                 <td className="num">{r.overdue.amount ? <Badge tone="crit" icon="■">{rs(r.overdue.amount)}</Badge> : '—'}</td><td>{r.creditTermsDays} days</td>
                 <td>{can('retailer:write') && <button type="button" className="btn sm ghost" onClick={() => setEditing(r)}>Edit</button>}</td></tr>
             );
@@ -398,7 +401,7 @@ function RetailerForm({ r, onClose, onDone }) {
   });
   return (
     <Drawer title={r._id ? `Edit ${r.name}` : 'New retailer'} onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div className="form-grid">
           <Field label="Business name *" id="rf-n"><input id="rf-n" className="input" required value={f.name} onChange={set('name')} /></Field>
           <Field label="City" id="rf-c"><input id="rf-c" className="input" value={f.city} onChange={set('city')} /></Field>

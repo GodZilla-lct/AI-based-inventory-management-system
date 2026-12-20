@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthContext';
 import { TopBar } from '../components/Layout';
 import { IconSearch } from '../components/icons';
 import { Badge, Drawer, Empty, ErrorBox, Field, Loading, MoneyInput, Pager, useToast } from '../components/ui';
+import { IconPlus } from '../components/icons';
 import { asOf, day, rs, toPaisa } from '../format';
 
 const GENDERS = [['', 'All'], ['women', 'Women'], ['men', 'Men'], ['kids', 'Kids']];
@@ -26,7 +27,7 @@ export default function Products() {
 
   return (
     <>
-      <TopBar title="Products and variants" sub={meta ? `${all} products · ${meta.totalVariants.toLocaleString()} variants (size × colour) · ${asOf()}` : 'Loading…'}>
+      <TopBar title="Products and variants" sub={meta ? `${all} products · ${meta.totalVariants.toLocaleString()} variants (size × colour) · ${asOf()}` : 'Loading'}>
         <div className="pill-box" style={{ flex: '0 1 320px' }}>
           <IconSearch /><label htmlFor="p-search" className="sr-only">Search products</label>
           <input id="p-search" placeholder="Search name, code or SKU" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
@@ -37,11 +38,11 @@ export default function Products() {
           <div className="card-head" style={{ gap: 8 }}>
             {GENDERS.map(([g, label]) => (
               <button key={g} type="button" className="chip" aria-pressed={gender === g} onClick={() => { setGender(g); setPage(1); }}>
-                {label} {g ? gc[g] || 0 : all}
+                {label} <span className="count">{g ? gc[g] || 0 : all}</span>
               </button>
             ))}
             <div style={{ flex: 1 }} />
-            {can('product:write') && <button type="button" className="btn accent" onClick={() => setCreating(true)}>+ New product</button>}
+            {can('product:write') && <button type="button" className="btn accent" onClick={() => setCreating(true)}><IconPlus />New product</button>}
           </div>
           <ErrorBox error={list.error} onRetry={list.refetch} />
           {!list.data ? <Loading rows={6} /> : list.data.data.length === 0 ? <Empty>No products match. Try a different search.</Empty> : (
@@ -95,9 +96,9 @@ function ProductPanel({ id, onToast }) {
       </div>
       {first && (
         <div style={{ display: 'grid', gridTemplateColumns: `repeat(${p.canSeeCost ? 3 : first.wholesalePrice !== undefined ? 2 : 1}, 1fr)`, gap: 8 }}>
-          <div className="kpi grey" style={{ padding: 12 }}><span className="small">Selling</span><b>{rs(first.sellingPrice)}</b></div>
-          {first.wholesalePrice !== undefined && <div className="kpi grey" style={{ padding: 12 }}><span className="small">Wholesale</span><b>{rs(first.wholesalePrice)}</b></div>}
-          {p.canSeeCost && <div className="kpi grey" style={{ padding: 12 }}><span className="small">Cost</span><b>{rs(first.costPrice)}</b></div>}
+          <div className="stat-mini"><span className="small ink2">Selling</span><b>{rs(first.sellingPrice)}</b></div>
+          {first.wholesalePrice !== undefined && <div className="stat-mini"><span className="small ink2">Wholesale</span><b>{rs(first.wholesalePrice)}</b></div>}
+          {p.canSeeCost && <div className="stat-mini"><span className="small ink2">Cost</span><b>{rs(first.costPrice)}</b></div>}
         </div>
       )}
       <div className="card-head"><h3 style={{ flex: 1 }}>Stock by size and colour</h3>
@@ -126,10 +127,10 @@ function ProductPanel({ id, onToast }) {
           </tbody>
         </table>
       </div>
-      <p className="small muted" style={{ margin: 0 }}>▲ below minimum stock, ■ out. Select a cell to see SKU, stock per location and prices.</p>
+      <p className="small muted" style={{ margin: 0 }}><span className="mono warn-t">▲</span> below minimum stock, <span className="mono neg">■</span> out. Select a cell to see SKU, stock per location and prices.</p>
       {selectedVariant && <VariantEditor v={selectedVariant} locations={p.locations} canEdit={can('product:write')} canSeeCost={p.canSeeCost} onToast={onToast} productId={p._id} />}
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-        {can('product:write') && <button type="button" className="btn ghost" onClick={() => setAdding(true)}>+ Add variant</button>}
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+        {can('product:write') && <button type="button" className="btn ghost" onClick={() => setAdding(true)}><IconPlus />Add variant</button>}
         {can('stock:read') && <Link className="btn" to={`/stock?q=${encodeURIComponent(p.code)}`}>View stock</Link>}
       </div>
       {adding && <AddVariant product={p} onClose={() => setAdding(false)} onToast={onToast} />}
@@ -151,11 +152,11 @@ function VariantEditor({ v, locations, canEdit, canSeeCost, onToast, productId }
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['product', productId] }); onToast(`${v.sku} saved`); },
   });
   return (
-    <div style={{ background: '#F7F7F5', borderRadius: 14, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }} key={v._id}>
-      <div><b>{v.size} / {v.color}</b> <span className="sku">· {v.sku}</span></div>
+    <div className="inset" key={v._id}>
+      <div><span className="strong">{v.size} / {v.color}</span> <span className="sku">· {v.sku}</span></div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{locations.map((l) => <Badge key={l._id} tone="neutral">{l.name}: {v.stock[l._id] ?? 0}</Badge>)}</div>
       {canEdit && canSeeCost ? (
-        <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="form-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
             <Field label="Selling (PKR)" id="vs"><MoneyInput id="vs" value={f.sellingPrice} onChange={(x) => setF({ ...f, sellingPrice: x })} /></Field>
             <Field label="Wholesale (PKR)" id="vw"><MoneyInput id="vw" value={f.wholesalePrice} onChange={(x) => setF({ ...f, wholesalePrice: x })} /></Field>
@@ -180,7 +181,7 @@ function AddVariant({ product, onClose, onToast }) {
   });
   return (
     <Drawer title={`Add variant to ${product.name}`} onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div className="form-grid">
           <Field label="Size *" id="as"><input id="as" className="input" required value={f.size} onChange={(e) => setF({ ...f, size: e.target.value })} /></Field>
           <Field label="Colour *" id="ac"><input id="ac" className="input" required value={f.color} onChange={(e) => setF({ ...f, color: e.target.value })} /></Field>
@@ -221,7 +222,7 @@ function NewProduct({ onClose, onDone }) {
   };
   return (
     <Drawer title="New product" onClose={onClose}>
-      <form onSubmit={submit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <form onSubmit={submit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div className="form-grid">
           <Field label="Product name *" id="np-name"><input id="np-name" className="input" value={f.name} onChange={set('name')} placeholder="e.g. Fleece Hoodie" /></Field>
           <Field label="Code (SKU prefix) *" id="np-code" hint="Letters, numbers, dashes. e.g. FH-BS"><input id="np-code" className="input" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase() })} /></Field>

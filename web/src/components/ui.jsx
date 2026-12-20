@@ -1,11 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
+import { IconLeft, IconRight, IconX } from './icons';
 
+/** Status tag: a shape and a word, never colour alone. */
 export function Badge({ tone = 'neutral', icon, children }) {
-  return <span className={`badge b-${tone}`}>{icon && <span aria-hidden="true">{icon}</span>}{children}</span>;
+  return <span className={`badge b-${tone}`}>{icon && <span className="mark" aria-hidden="true">{icon}</span>}{children}</span>;
 }
 
-// Status always shows a shape and a word, never colour alone.
+/** The shape alone, for rows that already carry the word. */
+export const SEVERITY = {
+  critical: { cls: 'crit', mark: '■' },
+  warning: { cls: 'warn', mark: '▲' },
+  info: { cls: 'info', mark: '◆' },
+};
+export const severity = (s) => SEVERITY[s] || SEVERITY.info;
+
 export const STOCK_STATE = {
   out: { tone: 'crit', icon: '■', word: 'Out' },
   low: { tone: 'warn', icon: '▲', word: 'Low' },
@@ -28,7 +37,7 @@ export const StateBadge = ({ map, value, children }) => {
 };
 
 export function Loading({ rows = 4 }) {
-  return <div aria-busy="true" aria-label="Loading" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{Array.from({ length: rows }, (_, i) => <div key={i} className="skeleton" style={{ width: `${90 - i * 8}%` }} />)}</div>;
+  return <div aria-busy="true" aria-label="Loading" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{Array.from({ length: rows }, (_, i) => <div key={i} className="skeleton" style={{ width: `${92 - i * 8}%` }} />)}</div>;
 }
 export function ErrorBox({ error, onRetry }) {
   if (!error) return null;
@@ -42,9 +51,9 @@ export function Pager({ meta, page, setPage }) {
   const to = Math.min(meta.total, meta.page * meta.limit);
   return (
     <div className="pager">
-      <span>Showing {from}–{to} of {meta.total.toLocaleString()}</span>
-      <button type="button" className="btn sm ghost" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Previous page">‹</button>
-      <button type="button" className="btn sm ghost" disabled={page >= meta.pages} onClick={() => setPage(page + 1)} aria-label="Next page">›</button>
+      <span>{from}–{to} of {meta.total.toLocaleString()}</span>
+      <button type="button" className="btn sm ghost icon" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Previous page"><IconLeft /></button>
+      <button type="button" className="btn sm ghost icon" disabled={page >= meta.pages} onClick={() => setPage(page + 1)} aria-label="Next page"><IconRight /></button>
     </div>
   );
 }
@@ -54,7 +63,7 @@ export function Tabs({ tabs, value, onChange, label }) {
     <div className="seg" role="tablist" aria-label={label}>
       {tabs.map((t) => (
         <button key={t.value} type="button" role="tab" aria-selected={value === t.value} onClick={() => onChange(t.value)}>
-          {t.label}{t.count ? <span className="badge b-accent" style={{ marginLeft: 6, padding: '0 7px' }}>{t.count}</span> : null}
+          {t.label}{t.count ? <span className="badge b-accent mono" style={{ padding: '0 8px' }}>{t.count}</span> : null}
         </button>
       ))}
     </div>
@@ -71,12 +80,12 @@ export function Field({ label, hint, error, children, id }) {
   );
 }
 
-/** Right-side drawer. Esc closes; focus moves into it. */
+/** Right-side drawer that swings in. Esc closes; focus moves into it. */
 export function Drawer({ title, onClose, children, width }) {
   const ref = useRef(null);
   useEffect(() => {
     const prev = document.activeElement;
-    ref.current?.querySelector('input,select,textarea,button')?.focus();
+    ref.current?.querySelector('input,select,textarea,button:not([aria-label="Close"])')?.focus();
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
     return () => { window.removeEventListener('keydown', onKey); prev?.focus?.(); };
@@ -84,9 +93,9 @@ export function Drawer({ title, onClose, children, width }) {
   return (
     <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={title} ref={ref} style={width ? { width } : undefined}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <h2 style={{ flex: 1 }}>{title}</h2>
-          <button type="button" className="btn sm ghost" onClick={onClose} aria-label="Close">✕</button>
+          <button type="button" className="btn sm ghost icon" onClick={onClose} aria-label="Close"><IconX /></button>
         </div>
         {children}
       </div>
@@ -102,5 +111,10 @@ export function useToast() {
 }
 
 export function MoneyInput({ value, onChange, id, ...rest }) {
-  return <input id={id} className="input" inputMode="numeric" value={value} onChange={(e) => onChange(e.target.value.replace(/[^0-9]/g, ''))} {...rest} />;
+  return <input id={id} className="input tabular" inputMode="numeric" value={value} onChange={(e) => onChange(e.target.value.replace(/[^0-9]/g, ''))} {...rest} />;
 }
+
+/** Small "remove" button with a line icon. */
+export const RemoveButton = ({ label, onClick }) => (
+  <button type="button" className="btn sm ghost icon" aria-label={label} onClick={onClick}><IconX /></button>
+);

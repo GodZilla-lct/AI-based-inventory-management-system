@@ -11,6 +11,7 @@ import Verify from './pages/Verify';
 import Insights from './pages/Insights';
 import Settings from './pages/Settings';
 import Account from './pages/Account';
+import NetworkMap from './pages/NetworkMap';
 import { Loading } from './components/ui';
 
 function Guard({ perm, children }) {
@@ -35,6 +36,7 @@ export default function App() {
         <Route path="receipts/:id" element={<Guard perm="receipt:read"><ReceiptPage /></Guard>} />
         <Route path="insights" element={<Guard perm="dashboard:read"><Insights /></Guard>} />
         <Route path="settings" element={<Guard perm="users:read"><Settings /></Guard>} />
+        <Route path="map" element={<Guard perm="location:read"><NetworkMap /></Guard>} />
         <Route path="account" element={<Guard perm="account:own"><Account /></Guard>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

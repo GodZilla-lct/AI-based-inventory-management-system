@@ -4,6 +4,7 @@ import { get, getData, patch, post, errorMessage } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { TopBar } from '../components/Layout';
 import { Badge, Drawer, Field, Loading, Tabs, useToast } from '../components/ui';
+import { IconPlus } from '../components/icons';
 import { dt } from '../format';
 
 export default function Settings() {
@@ -29,14 +30,14 @@ function Users({ onToast }) {
   const roleName = (k) => roles.data?.data.find((r) => r.key === k)?.name || k;
   return (
     <section className="card">
-      <div className="card-head"><h2>Users</h2>{can('users:manage') && <button type="button" className="btn accent" onClick={() => setEditing({})}>+ New user</button>}</div>
+      <div className="card-head"><h2>Users</h2>{can('users:manage') && <button type="button" className="btn accent" onClick={() => setEditing({})}><IconPlus />New user</button>}</div>
       {!users.data ? <Loading rows={6} /> : (
         <div className="table-wrap"><table className="t" style={{ minWidth: 720 }}>
           <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Works at</th><th scope="col">Status</th><th scope="col">Last sign-in</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>{users.data.map((u) => (
             <tr key={u._id}><th scope="row"><div className="strong">{u.name}</div><div className="sku">{u.email}</div></th><td>{roleName(u.roleKey)}</td><td className="small">{u.retailerName || u.locations.join(', ') || 'All locations'}</td>
               <td>{u.status === 'active' ? <Badge tone="ok" icon="●">Active</Badge> : <Badge tone="neutral" icon="◌">Inactive</Badge>}</td><td className="small">{u.lastLoginAt ? dt(u.lastLoginAt) : 'Never'}</td>
-              <td>{can('users:manage') && <div style={{ display: 'flex', gap: 6 }}><button type="button" className="btn sm ghost" onClick={() => setEditing(u)}>Edit</button>{u._id !== me._id && <button type="button" className="btn sm ghost" onClick={() => toggle.mutate(u)}>{u.status === 'active' ? 'Deactivate' : 'Activate'}</button>}</div>}</td></tr>
+              <td>{can('users:manage') && <div style={{ display: 'flex', gap: 8 }}><button type="button" className="btn sm ghost" onClick={() => setEditing(u)}>Edit</button>{u._id !== me._id && <button type="button" className="btn sm ghost" onClick={() => toggle.mutate(u)}>{u.status === 'active' ? 'Deactivate' : 'Activate'}</button>}</div>}</td></tr>
           ))}</tbody>
         </table></div>
       )}
@@ -45,11 +46,14 @@ function Users({ onToast }) {
   );
 }
 
+// The users list returns linked shops and retailers as { _id, name }; the form and API work with plain ids.
+const idOf = (x) => String(x?._id ?? x ?? '');
+
 function UserForm({ u, roles, onClose, onDone }) {
   const qc = useQueryClient();
   const locs = useQuery({ queryKey: ['locations'], queryFn: () => getData('/locations') });
   const rets = useQuery({ queryKey: ['retailers'], queryFn: () => getData('/retailers') });
-  const [f, setF] = useState({ name: u.name || '', email: u.email || '', roleKey: u.roleKey || 'salesperson', locationIds: (u.locationIds || []).map(String), retailerId: u.retailerId || '', password: '' });
+  const [f, setF] = useState({ name: u.name || '', email: u.email || '', roleKey: u.roleKey || 'salesperson', locationIds: (u.locationIds || []).map(idOf), retailerId: idOf(u.retailerId), password: '' });
   const role = roles.find((r) => r.key === f.roleKey);
   const m = useMutation({
     mutationFn: () => {
@@ -60,7 +64,7 @@ function UserForm({ u, roles, onClose, onDone }) {
   });
   return (
     <Drawer title={u._id ? `Edit ${u.name}` : 'New user'} onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <Field label="Full name *" id="uf-n"><input id="uf-n" className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label="Work email *" id="uf-e"><input id="uf-e" className="input" type="email" disabled={Boolean(u._id)} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
         <Field label="Role" id="uf-r"><select id="uf-r" className="input" value={f.roleKey} onChange={(e) => setF({ ...f, roleKey: e.target.value })}>{roles.map((r) => <option key={r.key} value={r.key}>{r.name}</option>)}</select></Field>
@@ -96,7 +100,7 @@ function Roles({ onToast }) {
         <thead><tr><th scope="col">Permission</th>{roles.map((r) => <th key={r.key} scope="col" style={{ textAlign: 'center' }}>{r.name}<div className="sku">{r.dataScope.replace('_', ' ')}</div></th>)}</tr></thead>
         <tbody>{perms.map(([p, desc]) => (
           <tr key={p}><th scope="row"><code>{p}</code><div className="sku">{desc}</div></th>
-            {roles.map((r) => <td key={r.key} style={{ textAlign: 'center' }}><input type="checkbox" style={{ width: 20, height: 20 }} aria-label={`${r.name}: ${desc}`} checked={r.permissions.includes(p)} disabled={!can('users:manage') || m.isPending || (r.key === 'admin' && p === 'users:manage')} onChange={() => toggle(r, p)} /></td>)}
+            {roles.map((r) => <td key={r.key} style={{ textAlign: 'center' }}><input type="checkbox" style={{ width: 18, height: 18, accentColor: 'var(--accent)' }} aria-label={`${r.name}: ${desc}`} checked={r.permissions.includes(p)} disabled={!can('users:manage') || m.isPending || (r.key === 'admin' && p === 'users:manage')} onChange={() => toggle(r, p)} /></td>)}
           </tr>
         ))}</tbody>
       </table></div>

@@ -4,8 +4,8 @@ import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tansta
 import { get, getData, patch, post, errorMessage } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { TopBar } from '../components/Layout';
-import { IconSearch } from '../components/icons';
-import { Badge, Drawer, Empty, ErrorBox, Field, Loading, Pager, StateBadge, STOCK_STATE, Tabs, useToast } from '../components/ui';
+import { IconPlus, IconSearch, IconX } from '../components/icons';
+import { Badge, Drawer, Empty, ErrorBox, Field, Loading, Pager, RemoveButton, StateBadge, STOCK_STATE, Tabs, useToast } from '../components/ui';
 import { asOf, dt, MOVE, time, day } from '../format';
 
 export default function Stock() {
@@ -22,7 +22,7 @@ export default function Stock() {
 
   return (
     <>
-      <TopBar title="Stock by location" sub={c ? `${levelsMeta.data.meta.locations.length} locations · ${c.out + c.low} variants need attention · ${asOf()}` : 'Loading…'} />
+      <TopBar title="Stock by location" sub={c ? `${levelsMeta.data.meta.locations.length} locations · ${c.out + c.low} variants need attention · ${asOf()}` : 'Loading'} />
       <div className="card-head">
         <Tabs label="Stock views" value={tab} onChange={setTab} tabs={[{ value: 'levels', label: 'Stock levels' }, { value: 'movements', label: 'Movements ledger' }, { value: 'transfers', label: 'Transfers', count: pendingTransfers.data?.meta?.total }, can('supplier:read') && { value: 'suppliers', label: 'Suppliers' }].filter(Boolean)} />
         <div style={{ flex: 1 }} />
@@ -48,6 +48,9 @@ function Levels({ onToast, onTransfer }) {
   const [page, setPage] = useState(1);
   const [sel, setSel] = useState(params.get('variant') || null);
   useEffect(() => { setPage(1); }, [q, status]);
+  // Opening another alert while already here only changes the URL, so follow it and drop filters that could hide the item.
+  const variant = params.get('variant');
+  useEffect(() => { if (variant) { setSel(variant); setQ(''); setStatus(''); setPage(1); } }, [variant]);
   const list = useQuery({ queryKey: ['stock', q, status, page, params.get('variant')], queryFn: () => get('/stock', { q: q || undefined, status: status || undefined, page, limit: 20, variantId: params.get('variant') || undefined }), placeholderData: keepPreviousData });
   const locs = list.data?.meta?.locations || [];
   const rows = list.data?.data || [];
@@ -56,15 +59,15 @@ function Levels({ onToast, onTransfer }) {
     <div className="row">
       <section className="card" style={{ flex: '3 1 600px' }}>
         <div className="card-head" style={{ gap: 8 }}>
-          <div className="pill-box" style={{ background: '#F2F2F0', flex: '1 1 220px', height: 44 }}>
+          <div className="pill-box" style={{ background: 'var(--raised)', border: 0, flex: '1 1 220px' }}>
             <IconSearch /><label htmlFor="s-q" className="sr-only">Search stock</label>
-            <input id="s-q" placeholder="Search product, SKU or colour" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input id="s-q" placeholder="Product, SKU or colour" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
-          {[['', 'All'], ['attention', 'Only low or out'], ['out', '■ Out'], ['low', '▲ Low']].map(([v, l]) => <button key={v} type="button" className="chip" aria-pressed={status === v} onClick={() => setStatus(v)}>{l}</button>)}
-          {params.get('variant') && <button type="button" className="chip" onClick={() => setParams({})}>Clear filter ✕</button>}
+          {[['', 'All'], ['attention', 'Only low or out'], ['out', 'Out', '■'], ['low', 'Low', '▲']].map(([v, l, mk]) => <button key={v} type="button" className="chip" aria-pressed={status === v} onClick={() => setStatus(v)}>{mk && <span className="mono" aria-hidden="true">{mk}</span>}{l}</button>)}
+          {params.get('variant') && <button type="button" className="chip" onClick={() => setParams({})}>Clear filter <IconX /></button>}
         </div>
         <ErrorBox error={list.error} onRetry={list.refetch} />
-        {!list.data ? <Loading rows={8} /> : rows.length === 0 ? <Empty>No variants match.</Empty> : (
+        {!list.data ? <Loading rows={8} /> : rows.length === 0 ? <Empty>No variants match</Empty> : (
           <div className="table-wrap">
             <table className="t" style={{ minWidth: 680 }}>
               <thead><tr><th scope="col">Variant</th>{locs.map((l) => <th key={l._id} scope="col" className="num">{l.name.replace(' shop', '')}</th>)}<th scope="col" className="num">Min</th><th scope="col">Status</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
@@ -74,7 +77,7 @@ function Levels({ onToast, onTransfer }) {
                   return (
                     <tr key={r.variantId} className={`clickable ${sel === r.variantId ? 'selected' : ''}`} onClick={() => setSel(r.variantId)}>
                       <th scope="row"><div className="strong">{r.label}</div><div className="sku">{r.sku}</div></th>
-                      {locs.map((l) => { const n = r.quantities[l._id]; return <td key={l._id} className="num" style={{ fontWeight: n < r.minStock ? 700 : 400, color: n === 0 ? '#A3231A' : n < r.minStock ? '#8A4B00' : undefined }}>{n}</td>; })}
+                      {locs.map((l) => { const n = r.quantities[l._id]; return <td key={l._id} className={`num ${n === 0 ? 'neg strong' : n < r.minStock ? 'warn-t strong' : ''}`}>{n}</td>; })}
                       <td className="num muted">{r.minStock}</td>
                       <td><StateBadge map={STOCK_STATE} value={r.state}>{r.state === 'out' ? (outAt.length === 1 ? `Out at ${outAt[0].name.replace(' shop', '')}` : `Out (${outAt.length} locations)`) : undefined}</StateBadge></td>
                       <td><button type="button" className="btn sm ghost" onClick={(e) => { e.stopPropagation(); setSel(r.variantId); }}>{can('stock:adjust') ? 'Adjust' : 'View'}</button></td>
@@ -130,8 +133,8 @@ function AdjustPanel({ row, locations, onToast, onTransfer }) {
         <form onSubmit={submit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <Field label="Location" id="ad-loc"><select id="ad-loc" className="input" value={locationId} onChange={(e) => setLocationId(e.target.value)}>{myLocs.map((l) => <option key={l._id} value={l._id}>{l.name} (now {row.quantities[l._id]})</option>)}</select></Field>
           <div className="seg" role="group" aria-label="Direction" style={{ alignSelf: 'flex-start' }}>
-            <button type="button" aria-pressed={direction === 'add'} onClick={() => setDirection('add')}>+ Add</button>
-            <button type="button" aria-pressed={direction === 'remove'} onClick={() => setDirection('remove')}>− Remove</button>
+            <button type="button" aria-pressed={direction === 'add'} onClick={() => setDirection('add')}>Add</button>
+            <button type="button" aria-pressed={direction === 'remove'} onClick={() => setDirection('remove')}>Remove</button>
           </div>
           <Field label="Quantity" id="ad-q" hint={n ? `New level will be ${next}` : `Currently ${now}`}><input id="ad-q" className="input" inputMode="numeric" value={quantity} onChange={(e) => setQuantity(e.target.value.replace(/\D/g, ''))} /></Field>
           <Field label="Reason *" id="ad-r"><select id="ad-r" className="input" value={reason} onChange={(e) => setReason(e.target.value)} aria-invalid={err.includes('reason')}><option value="">Choose a reason</option>{REASONS.map((r) => <option key={r}>{r}</option>)}</select></Field>
@@ -142,9 +145,9 @@ function AdjustPanel({ row, locations, onToast, onTransfer }) {
       )}
       {can('transfer:request') && <button type="button" className="btn ghost" onClick={() => onTransfer({ variantId: row.variantId, label: row.label })}>{can('transfer:approve') ? 'Transfer this item' : 'Request transfer'}</button>}
       <h3>Recent movements{locationId ? ` · ${locations.find((l) => l._id === locationId)?.name}` : ''}</h3>
-      {!history.data ? <Loading rows={3} /> : history.data.length === 0 ? <div className="muted small">No movements yet.</div> : history.data.map((mv) => (
+      {!history.data ? <Loading rows={3} /> : history.data.length === 0 ? <div className="muted small">No movements yet</div> : history.data.map((mv) => (
         <div key={mv._id} className="list-row">
-          <b style={{ width: 44, color: mv.quantity < 0 ? '#A3231A' : '#1B6B35' }}>{mv.quantity > 0 ? '+' : '−'}{Math.abs(mv.quantity)}</b>
+          <span className={`mono strong ${mv.quantity < 0 ? 'neg' : 'pos'}`} style={{ width: 44 }}>{mv.quantity > 0 ? '+' : '−'}{Math.abs(mv.quantity)}</span>
           <div style={{ flex: 1 }}><div className="small strong">{MOVE[mv.type]}{mv.reference?.number ? ` ${mv.reference.number}` : ''}{mv.reason && mv.type.startsWith('adj') ? `: ${mv.reason}` : ''}</div><div className="small muted">{mv.user || 'System'} · balance {mv.balanceAfter}</div></div>
           <span className="small muted">{new Date(mv.createdAt).toDateString() === new Date().toDateString() ? time(mv.createdAt) : day(mv.createdAt)}</span>
         </div>
@@ -174,7 +177,7 @@ function Movements() {
             <thead><tr><th scope="col">When</th><th scope="col">Variant</th><th scope="col">Location</th><th scope="col">Type</th><th scope="col" className="num">Change</th><th scope="col" className="num">Balance after</th><th scope="col">Reference</th><th scope="col">By</th></tr></thead>
             <tbody>{list.data.data.map((m) => (
               <tr key={m._id}><td className="small">{dt(m.createdAt)}</td><td><div className="strong">{m.label}</div><div className="sku">{m.sku}</div></td><td>{m.location}</td><td>{MOVE[m.type]}</td>
-                <td className="num strong" style={{ color: m.quantity < 0 ? '#A3231A' : '#1B6B35' }}>{m.quantity > 0 ? '+' : '−'}{Math.abs(m.quantity)}</td><td className="num">{m.balanceAfter}</td>
+                <td className={`num strong ${m.quantity < 0 ? 'neg' : 'pos'}`}>{m.quantity > 0 ? '+' : '−'}{Math.abs(m.quantity)}</td><td className="num">{m.balanceAfter}</td>
                 <td className="small">{m.reference?.number || m.reason || '—'}</td><td className="small">{m.user || 'System'}</td></tr>
             ))}</tbody>
           </table>
@@ -200,14 +203,14 @@ function Transfers({ onToast }) {
   return (
     <section className="card">
       <div className="card-head" style={{ gap: 8 }}><h2>Transfers</h2>{[['', 'All'], ['requested', 'Requested'], ['completed', 'Completed'], ['rejected', 'Rejected']].map(([v, l]) => <button key={v} type="button" className="chip" aria-pressed={status === v} onClick={() => { setStatus(v); setPage(1); }}>{l}</button>)}</div>
-      {!list.data ? <Loading /> : list.data.data.length === 0 ? <Empty>No transfers.</Empty> : (
+      {!list.data ? <Loading /> : list.data.data.length === 0 ? <Empty>No transfers</Empty> : (
         <div className="table-wrap">
           <table className="t" style={{ minWidth: 760 }}>
             <thead><tr><th scope="col">Transfer</th><th scope="col">Variant</th><th scope="col">From → To</th><th scope="col" className="num">Qty</th><th scope="col">Status</th><th scope="col">Requested by</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>{list.data.data.map((t) => (
               <tr key={t._id}><th scope="row"><div className="strong">{t.number}</div><div className="sku">{dt(t.createdAt)}</div></th><td><div>{t.label}</div><div className="sku">{t.sku}{t.note ? ` · “${t.note}”` : ''}</div></td>
                 <td>{t.from} → {t.to}</td><td className="num">{t.quantity}</td><td><Badge tone={S[t.status][0]} icon={S[t.status][1]}>{S[t.status][2]}</Badge></td><td className="small">{t.requestedBy}</td>
-                <td>{t.status === 'requested' && can('transfer:approve') && <div style={{ display: 'flex', gap: 6 }}>
+                <td>{t.status === 'requested' && can('transfer:approve') && <div style={{ display: 'flex', gap: 8 }}>
                   <button type="button" className="btn sm" disabled={decide.isPending} onClick={() => decide.mutate({ id: t._id, d: 'approve' })}>Approve and move</button>
                   <button type="button" className="btn sm ghost" disabled={decide.isPending} onClick={() => decide.mutate({ id: t._id, d: 'reject' })}>Reject</button></div>}</td></tr>
             ))}</tbody>
@@ -228,11 +231,11 @@ export function VariantPicker({ onPick, locationId, label = 'Find a variant' }) 
       <label htmlFor="vp">{label}</label>
       <input id="vp" className="input" placeholder="Type a product name or SKU" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
       {q.length >= 2 && (
-        <div style={{ border: '1px solid #DADAD6', borderRadius: 10, maxHeight: 280, overflowY: 'auto' }}>
-          {!res.data ? <div style={{ padding: 10 }}><Loading rows={2} /></div> : res.data.length === 0 ? <div className="muted" style={{ padding: 10 }}>No match.</div> : res.data.map((g) => (
-            <div key={g.productId} style={{ padding: 10, borderBottom: '1px solid #EEEEEB' }}>
+        <div style={{ boxShadow: 'inset 0 0 0 1px var(--line-2)', borderRadius: 'var(--r-ctl)', maxHeight: 280, overflowY: 'auto', animation: 'pop var(--t-menu) var(--ease) both' }}>
+          {!res.data ? <div style={{ padding: 12 }}><Loading rows={2} /></div> : res.data.length === 0 ? <div className="muted" style={{ padding: 12 }}>No match</div> : res.data.map((g) => (
+            <div key={g.productId} style={{ padding: 12, borderBottom: '1px solid var(--line)' }}>
               <div className="strong small">{g.name} <span className="sku">{g.code}</span></div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
                 {g.variants.map((v) => <button key={v._id} type="button" className="chip" style={{ height: 32 }} onClick={() => { onPick({ ...v, productName: g.name, label: `${g.name} · ${v.size} / ${v.color}` }); setQ(''); }}>{v.size}/{v.color}{locationId ? ` · ${v.available}` : ''}</button>)}
               </div>
             </div>
@@ -272,7 +275,7 @@ function Receive({ onClose, onToast }) {
           <div style={{ flex: 1 }}><div className="strong">{i.label}</div><div className="sku">{i.sku}</div></div>
           <label className="sr-only" htmlFor={`q-${i._id}`}>Quantity</label>
           <input id={`q-${i._id}`} className="input" style={{ width: 90 }} inputMode="numeric" value={i.qty} onChange={(e) => setItems(items.map((x) => (x._id === i._id ? { ...x, qty: e.target.value.replace(/\D/g, '') } : x)))} />
-          <button type="button" className="btn sm ghost" aria-label={`Remove ${i.label}`} onClick={() => setItems(items.filter((x) => x._id !== i._id))}>✕</button>
+          <RemoveButton label={`Remove ${i.label}`} onClick={() => setItems(items.filter((x) => x._id !== i._id))} />
         </div>
       ))}
       {m.error && <div className="banner error" role="alert">{errorMessage(m.error)}</div>}
@@ -321,8 +324,8 @@ function Suppliers({ onToast }) {
   const list = useQuery({ queryKey: ['suppliers', 'all'], queryFn: () => getData('/suppliers') });
   return (
     <section className="card">
-      <div className="card-head"><h2>Suppliers</h2><span className="small muted">Factories and mills the brand buys from. Pick one when receiving stock.</span><div style={{ flex: 1 }} />{can('supplier:write') && <button type="button" className="btn" onClick={() => setEditing({})}>+ New supplier</button>}</div>
-      {!list.data ? <Loading rows={5} /> : list.data.length === 0 ? <Empty>No suppliers yet.</Empty> : (
+      <div className="card-head"><h2>Suppliers</h2><span className="small muted">Factories and mills the brand buys from. Pick one when receiving stock.</span><div style={{ flex: 1 }} />{can('supplier:write') && <button type="button" className="btn" onClick={() => setEditing({})}><IconPlus />New supplier</button>}</div>
+      {!list.data ? <Loading rows={5} /> : list.data.length === 0 ? <Empty>No suppliers yet</Empty> : (
         <div className="table-wrap"><table className="t" style={{ minWidth: 720 }}>
           <thead><tr><th scope="col">Supplier</th><th scope="col">Supplies</th><th scope="col">Contact</th><th scope="col">Terms</th><th scope="col" className="num">Received (90 days)</th><th scope="col">Last delivery</th><th scope="col"><span className="sr-only">Edit</span></th></tr></thead>
           <tbody>{list.data.map((x) => (
@@ -351,7 +354,7 @@ function SupplierForm({ s, onClose, onDone }) {
   });
   return (
     <Drawer title={s._id ? `Edit ${s.name}` : 'New supplier'} onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div className="form-grid">
           <Field label="Name *" id="sf-n"><input id="sf-n" className="input" required value={f.name} onChange={set('name')} /></Field>
           <Field label="City" id="sf-c"><input id="sf-c" className="input" value={f.city} onChange={set('city')} /></Field>

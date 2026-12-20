@@ -1,11 +1,12 @@
-import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
+import { useEffect, useState } from 'react';
+import { Keyboard, Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Text, useWindowDimensions } from 'react-native';
 import Svg, { Path, Rect, Circle } from 'react-native-svg';
 import { useAuth } from '../auth/AuthContext';
-import { C } from '../theme';
+import { C, R } from '../theme';
 import { Loading } from '../components/ui';
 import LoginScreen from '../screens/LoginScreen';
 import HomeScreen from '../screens/HomeScreen';
@@ -18,46 +19,94 @@ import AccountScreen from '../screens/AccountScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
 
 const Stack = createNativeStackNavigator();
-// Swipeable tabs (left/right between screens) with the bar at the bottom.
+// A pager-backed tab navigator placed at the bottom: tap a tab or swipe left/right between screens.
 const Tab = createMaterialTopTabNavigator();
-const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: C.bg, primary: C.ink } };
+// Kept outside the component so a mood change (which remounts this navigator) returns to the same screen.
+let savedNavState;
 
+// One line-icon set, 1.5 stroke, same shapes as the web app.
 const ICONS = {
-  Home: (c) => <><Rect x="3" y="3" width="7" height="9" rx="2" stroke={c} strokeWidth="2" /><Rect x="14" y="3" width="7" height="5" rx="2" stroke={c} strokeWidth="2" /><Rect x="14" y="12" width="7" height="9" rx="2" stroke={c} strokeWidth="2" /><Rect x="3" y="16" width="7" height="5" rx="2" stroke={c} strokeWidth="2" /></>,
-  Sell: (c) => <Path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" stroke={c} strokeWidth="2" strokeLinejoin="round" />,
-  Stock: (c) => <Path d="M3 9 12 4l9 5v11H3zM7 20v-7h10v7M7 16h10" stroke={c} strokeWidth="2" strokeLinejoin="round" />,
-  Assistant: (c) => <Path d="M4 5h16v11H9l-5 4z" stroke={c} strokeWidth="2" strokeLinejoin="round" />,
-  Receipts: (c) => <Path d="M7 3h10v18l-2.5-1.5L12 21l-2.5-1.5L7 21zM10 8h4M10 12h4" stroke={c} strokeWidth="2" strokeLinejoin="round" />,
-  Account: (c) => <><Circle cx="12" cy="8" r="4" stroke={c} strokeWidth="2" /><Path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" stroke={c} strokeWidth="2" /></>,
+  Home: (c) => <><Rect x="3.5" y="3.5" width="7" height="8" rx="1.5" stroke={c} strokeWidth="1.5" /><Rect x="13.5" y="3.5" width="7" height="5" rx="1.5" stroke={c} strokeWidth="1.5" /><Rect x="13.5" y="11.5" width="7" height="9" rx="1.5" stroke={c} strokeWidth="1.5" /><Rect x="3.5" y="14.5" width="7" height="6" rx="1.5" stroke={c} strokeWidth="1.5" /></>,
+  Sell: (c) => <Path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2zM9 8.5h6M9 12.5h6" stroke={c} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />,
+  Stock: (c) => <Path d="M3.5 9 12 4.5 20.5 9v11.5h-17zM7.5 20.5v-7h9v7M7.5 17h9" stroke={c} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />,
+  Assistant: (c) => <Path d="M4.5 5.5h15v10.5H9.5l-5 4z" stroke={c} strokeWidth="1.5" strokeLinejoin="round" />,
+  Receipts: (c) => <Path d="M7 3.5h10v17l-2.5-1.5-2.5 1.5-2.5-1.5L7 20.5zM10 8.5h4M10 12.5h4" stroke={c} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />,
+  Account: (c) => <><Circle cx="12" cy="8" r="4" stroke={c} strokeWidth="1.5" /><Path d="M4.5 20.5c1.4-3.7 4.2-5.5 7.5-5.5s6.1 1.8 7.5 5.5" stroke={c} strokeWidth="1.5" strokeLinecap="round" /></>,
 };
-const tabIcon = (name) => ({ color }) => <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">{ICONS[name](color)}</Svg>;
+
+function useKeyboardOpen() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const a = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setOpen(true));
+    const b = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setOpen(false));
+    return () => { a.remove(); b.remove(); };
+  }, []);
+  return open;
+}
+
+// Bottom menu bar. It sits above the Android navigation bar (3-button or gesture pill) on any phone,
+// sizes its labels to the screen width, puts icon and label side by side on wide screens,
+// and steps out of the way while the keyboard is open.
+function BottomBar({ state, descriptors, navigation }) {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const keyboardOpen = useKeyboardOpen();
+  if (keyboardOpen) return null;
+
+  const count = state.routes.length;
+  const perTab = (width - insets.left - insets.right) / count;
+  const wide = perTab >= 120; // tablets and landscape
+  const tiny = perTab < 66;   // narrow phones with many tabs
+  const fontSize = wide ? 14 : tiny ? 11 : 12;
+  const icon = tiny ? 20 : 22;
+
+  return (
+    <View
+      accessibilityRole="tablist"
+      style={{
+        flexDirection: 'row', backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line,
+        paddingBottom: Math.max(insets.bottom, 8), paddingTop: 8, paddingLeft: insets.left, paddingRight: insets.right,
+      }}
+    >
+      {state.routes.map((route, index) => {
+        const focused = state.index === index;
+        const color = focused ? C.ink : C.muted;
+        const label = descriptors[route.key].options.title ?? route.name;
+        const onPress = () => {
+          const e = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+          if (!focused && !e.defaultPrevented) navigation.navigate(route.name);
+        };
+        return (
+          <Pressable
+            key={route.key} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: focused }}
+            onPress={onPress} onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
+            android_ripple={{ color: C.line2, borderless: true }}
+            style={{ flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', flexDirection: wide ? 'row' : 'column', gap: wide ? 8 : 2 }}
+          >
+            <View style={{ paddingHorizontal: 16, paddingVertical: 4, borderRadius: R.md, backgroundColor: focused ? C.raised : 'transparent' }}>
+              <Svg width={icon} height={icon} viewBox="0 0 24 24" fill="none">{(ICONS[route.name] || ICONS.Home)(focused ? C.accent : color)}</Svg>
+            </View>
+            <Text
+              numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3}
+              style={{ color, fontSize, fontWeight: '500' }}
+            >
+              {label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
 
 function Tabs() {
   const { can } = useAuth();
-  const insets = useSafeAreaInsets(); // height of Android's gesture or 3-button navigation bar
-  const { width, fontScale } = useWindowDimensions();
   const retailer = can('account:own');
-  const narrow = width < 360; // small phones: smaller labels so 5 tabs still fit
   return (
     <Tab.Navigator
       tabBarPosition="bottom"
-      screenOptions={({ route }) => ({
-        swipeEnabled: true,
-        animationEnabled: true,
-        lazy: true,
-        tabBarActiveTintColor: C.ink,
-        tabBarInactiveTintColor: C.muted,
-        tabBarShowIcon: true,
-        tabBarIcon: tabIcon(route.name),
-        tabBarLabel: ({ color }) => (
-          <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ color, fontWeight: '600', fontSize: narrow ? 10 : 12 }}>{route.name}</Text>
-        ),
-        tabBarItemStyle: { paddingHorizontal: 0, paddingVertical: 6, minHeight: 56 * Math.min(fontScale, 1.3) },
-        tabBarIndicatorStyle: { top: 0, height: 3, backgroundColor: C.accent }, // accent line on top of the active tab
-        tabBarPressColor: 'rgba(0,0,0,0.06)',
-        // Sits above the navigation bar on every Android phone instead of under it.
-        tabBarStyle: { backgroundColor: '#fff', paddingBottom: insets.bottom, borderTopWidth: 1, borderTopColor: C.line, elevation: 8 },
-      })}
+      tabBar={(props) => <BottomBar {...props} />}
+      screenOptions={{ swipeEnabled: true, lazy: true, animationEnabled: true, sceneStyle: { backgroundColor: C.bg } }}
     >
       {retailer ? <Tab.Screen name="Account" component={AccountScreen} /> : <Tab.Screen name="Home" component={HomeScreen} />}
       {can('sale:create') && <Tab.Screen name="Sell" component={NewSaleScreen} />}
@@ -70,10 +119,18 @@ function Tabs() {
 
 export default function RootNavigator() {
   const { user, booting } = useAuth();
-  if (booting) return <Loading />;
+  if (booting) return <View style={{ flex: 1, backgroundColor: C.bg }}><Loading /></View>;
+  const base = C.status === 'light' ? DarkTheme : DefaultTheme;
+  const theme = { ...base, colors: { ...base.colors, background: C.bg, card: C.bg, text: C.ink, border: C.line, primary: C.accent } };
   return (
-    <NavigationContainer theme={theme}>
-      <Stack.Navigator screenOptions={{ animation: 'slide_from_right', gestureEnabled: true, fullScreenGestureEnabled: true, headerShadowVisible: false, headerStyle: { backgroundColor: C.bg }, headerTitleStyle: { fontWeight: '700' } }}>
+    <NavigationContainer theme={theme} initialState={user ? savedNavState : undefined} onStateChange={(st) => { savedNavState = st; }}>
+      <Stack.Navigator
+        screenOptions={{
+          headerShadowVisible: false, headerStyle: { backgroundColor: C.bg }, headerTintColor: C.ink, headerTitleStyle: { fontWeight: '500', color: C.ink },
+          // Swipe from the screen edge to go back from Receipt / Notifications (Android back gesture works too).
+          gestureEnabled: true, fullScreenGestureEnabled: true, animation: 'slide_from_right',
+        }}
+      >
         {!user ? <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} /> : (
           <>
             <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />

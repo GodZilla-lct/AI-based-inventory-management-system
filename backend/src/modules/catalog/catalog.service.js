@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 const ApiError = require('../../utils/ApiError');
 const { runInTransaction } = require('../../utils/transaction');
 const { paginate, pageMeta, escapeRegex } = require('../../utils/pagination');
-const { canSeeCost, canSeeStockAt, assertLocationAccess, stockLocationIds } = require('../../middleware/scope');
+const { canSeeCost, canSeeStock, canSeeDrafts, canSeeStockAt, assertLocationAccess, stockLocationIds } = require('../../middleware/scope');
 const Product = require('./product.model');
 const Variant = require('./variant.model');
 const Category = require('./category.model');
@@ -40,6 +40,10 @@ async function list(user, query) {
   const match = {};
   if (query.gender) match.gender = query.gender;
   if (query.status) match.status = query.status; else match.status = { $ne: 'archived' };
+  // Roles outside the catalogue and stock teams get launched products only, whatever status they ask for.
+  const launchedOnly = !canSeeDrafts(user);
+  if (launchedOnly) match.status = 'active';
+  const seesStock = canSeeStock(user);
   if (query.season) match.season = query.season;
   if (query.categoryId) match.categoryId = new mongoose.Types.ObjectId(String(query.categoryId));
   if (query.q) {
@@ -68,21 +72,30 @@ async function list(user, query) {
     const low = active.filter((v) => (stockByVariant[v._id] || 0) > 0 && (stockByVariant[v._id] || 0) < v.minStock).length;
     const out = active.filter((v) => !(stockByVariant[v._id] > 0)).length;
     const prices = active.map((v) => v.sellingPrice);
+    const stockFields = seesStock ? { stock: p.levels.reduce((s, l) => s + l.quantity, 0), low, out } : { stock: null, low: null, out: null };
     return {
       _id: p._id, name: p.name, code: p.code, gender: p.gender, season: p.season, status: p.status, imageUrl: p.imageUrl,
-      category: p.category[0]?.name, variantCount: active.length, stock: p.levels.reduce((s, l) => s + l.quantity, 0),
-      priceMin: prices.length ? Math.min(...prices) : 0, priceMax: prices.length ? Math.max(...prices) : 0, low, out,
+      category: p.category[0]?.name, variantCount: active.length,
+      priceMin: prices.length ? Math.min(...prices) : 0, priceMax: prices.length ? Math.max(...prices) : 0, ...stockFields,
     };
   });
-  const genderCounts = await Product.aggregate([{ $match: { status: { $ne: 'archived' } } }, { $group: { _id: '$gender', n: { $sum: 1 } } }]);
-  const totalVariants = await Variant.countDocuments({ status: 'active' });
+  const visibleStatus = launchedOnly ? 'active' : { $ne: 'archived' };
+  const genderCounts = await Product.aggregate([{ $match: { status: visibleStatus } }, { $group: { _id: '$gender', n: { $sum: 1 } } }]);
+  const totalVariants = launchedOnly
+    ? await Variant.countDocuments({ status: 'active', productId: { $in: await Product.find({ status: 'active' }).distinct('_id') } })
+    : await Variant.countDocuments({ status: 'active' });
   return { items, meta: { ...pageMeta(page, limit, res.count[0]?.n || 0), genderCounts: Object.fromEntries(genderCounts.map((g) => [g._id, g.n])), totalVariants } };
 }
 
 async function get(user, id) {
   const p = await Product.findById(id).populate('categoryId', 'name').lean();
-  if (!p) throw ApiError.notFound('Product');
+  // A draft (or archived) product the role may not see is answered like one that doesn't exist.
+  if (!p || (p.status !== 'active' && !canSeeDrafts(user))) throw ApiError.notFound('Product');
   const variants = await Variant.find({ productId: id }).sort({ size: 1, color: 1 }).lean();
+  if (!canSeeStock(user)) {
+    const vs = variants.filter((v) => v.status === 'active').map((v) => ({ ...stripCost(user, v), minStock: undefined, stock: null, total: null }));
+    return { ...p, category: p.categoryId?.name, categoryId: p.categoryId?._id, variants: vs, locations: [], canSeeStock: false, canSeeCost: canSeeCost(user) };
+  }
   const levels = (await StockLevel.find({ productId: id }).lean()).filter((l) => canSeeStockAt(user, l.locationId));
   const locations = (await Location.activeCached()).filter((l) => canSeeStockAt(user, l._id)).map(({ _id, name, type }) => ({ _id, name, type }));
   const vs = variants.map((v) => {
@@ -90,7 +103,7 @@ async function get(user, id) {
     for (const l of levels) if (String(l.variantId) === String(v._id)) byLoc[String(l.locationId)] = l.quantity;
     return { ...stripCost(user, v), stock: byLoc, total: Object.values(byLoc).reduce((a, b) => a + b, 0) };
   });
-  return { ...p, category: p.categoryId?.name, categoryId: p.categoryId?._id, variants: vs, locations, canSeeCost: canSeeCost(user) };
+  return { ...p, category: p.categoryId?.name, categoryId: p.categoryId?._id, variants: vs, locations, canSeeStock: true, canSeeCost: canSeeCost(user) };
 }
 
 async function create(user, body) {
@@ -146,6 +159,8 @@ async function updateVariant(user, id, body) {
 
 /** Compact variant search for sale screens: name/SKU match, with stock at one location. */
 async function searchVariants(user, { q, locationId, limit = 20 }) {
+  // Stock at a location is for roles with stock:read; shop staff only at their own shops.
+  if (locationId && !canSeeStock(user)) throw ApiError.forbidden('Your role cannot see stock levels.');
   if (locationId && stockLocationIds(user)) assertLocationAccess(user, locationId);
   const rx = q ? new RegExp(escapeRegex(q), 'i') : null;
   const productFilter = { status: 'active' };

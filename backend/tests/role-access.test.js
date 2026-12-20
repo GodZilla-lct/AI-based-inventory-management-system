@@ -5,6 +5,8 @@ const { expect } = require('./expect');
 const { setup, teardown, login, setStock, request } = require('./helpers');
 const Sale = require('../src/modules/sales/sale.model');
 const Notification = require('../src/modules/notifications/notification.model');
+const Product = require('../src/modules/catalog/product.model');
+const Variant = require('../src/modules/catalog/variant.model');
 
 let ctx; const tok = {};
 const get = (who, url) => request(ctx.app).get(url).set('Authorization', `Bearer ${tok[who]}`);
@@ -30,6 +32,9 @@ beforeAll(async () => {
     { roleKeys: ['shop_manager'], locationId: ctx.shop._id, type: 'low_stock', severity: 'warning', title: 'Own shop alert', message: 'x' },
     { roleKeys: ['shop_manager'], locationId: ctx.other._id, type: 'low_stock', severity: 'warning', title: 'Other shop alert', message: 'x' },
   ]);
+  // A product that hasn't launched yet: only catalogue and stock roles may see it.
+  ctx.draft = await Product.create({ name: 'Secret Parka', code: 'SP-DR', gender: 'men', status: 'draft' });
+  await Variant.create({ productId: ctx.draft._id, sku: 'SP-DR-M-BLK', size: 'M', color: 'Black', sellingPrice: 999000, wholesalePrice: 800000, costPrice: 600000, minStock: 5 });
 });
 afterAll(teardown);
 
@@ -137,5 +142,58 @@ describe('Lists return only permitted rows', () => {
   test('a retailer sees no shop sales in receipts', async () => {
     const receipts = (await get('retailer', '/api/v1/receipts')).body.data;
     expect(receipts.length).toBe(0);
+  });
+});
+
+describe('Catalogue for roles without stock access (retailer, dispatch staff)', () => {
+  const names = (rows) => rows.map((r) => r.name).sort();
+
+  test('product list: launched products only, and no stock figures', async () => {
+    for (const who of ['retailer', 'dispatch']) {
+      for (const url of ['/api/v1/products', '/api/v1/products?status=draft', '/api/v1/products?q=SP-DR']) {
+        const res = await get(who, url);
+        expect(res.status).toBe(200);
+        expect(res.body.data.some((p) => p.name === 'Secret Parka')).toBe(false);
+        expect(res.body.data.every((p) => p.stock === null && p.low === null && p.out === null)).toBe(true);
+      }
+      const meta = (await get(who, '/api/v1/products')).body.meta;
+      expect(meta.totalVariants).toBe(2); // the draft's variant is not counted
+      expect(Object.values(meta.genderCounts).reduce((a, b) => a + b, 0)).toBe(1);
+    }
+  });
+
+  test('product detail: a draft is not found, a launched one comes without stock, locations or cost', async () => {
+    for (const who of ['retailer', 'dispatch']) {
+      expect((await get(who, `/api/v1/products/${ctx.draft._id}`)).status).toBe(404);
+      const p = (await get(who, `/api/v1/products/${ctx.product._id}`)).body.data;
+      expect(p.canSeeStock).toBe(false);
+      expect(p.locations).toEqual([]);
+      for (const v of p.variants) {
+        expect(v.stock).toBe(null);
+        expect(v.total).toBe(null);
+        expect(v.minStock).toBeUndefined();
+        expect(v.costPrice).toBeUndefined();
+      }
+    }
+  });
+
+  test('variant search: no stock at any location', async () => {
+    for (const who of ['retailer', 'dispatch']) {
+      expect((await get(who, `/api/v1/variants/search?locationId=${ctx.wh._id}`)).status).toBe(403);
+      expect((await get(who, `/api/v1/variants/search?locationId=${ctx.shop._id}`)).status).toBe(403);
+      const res = await get(who, '/api/v1/variants/search?q=DJ');
+      expect(res.status).toBe(200);
+      expect(res.body.data.every((g) => g.variants.every((v) => v.available === 0))).toBe(true);
+    }
+  });
+
+  test('stock roles are unchanged: they still see drafts and their own stock', async () => {
+    const admin = (await get('admin', '/api/v1/products')).body.data;
+    expect(names(admin)).toEqual(['Denim Jacket', 'Secret Parka']);
+    expect(admin.find((p) => p.name === 'Denim Jacket').stock).toBe(17);
+    const sales = (await get('sales', '/api/v1/products')).body.data;
+    expect(sales.find((p) => p.name === 'Denim Jacket').stock).toBe(5); // Gulberg shop only
+    const draft = (await get('sales', `/api/v1/products/${ctx.draft._id}`));
+    expect(draft.status).toBe(200);
   });
 });

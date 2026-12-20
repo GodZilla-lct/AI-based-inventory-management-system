@@ -48,7 +48,7 @@ export default function Products() {
           {!list.data ? <Loading rows={6} /> : list.data.data.length === 0 ? <Empty>No products match. Try a different search.</Empty> : (
             <div className="table-wrap">
               <table className="t" style={{ minWidth: 640 }}>
-                <thead><tr><th scope="col">Product</th><th scope="col">Category</th><th scope="col" className="num">Variants</th><th scope="col" className="num">Price (PKR)</th><th scope="col" className="num">Stock</th><th scope="col">Status</th></tr></thead>
+                <thead><tr><th scope="col">Product</th><th scope="col">Category</th><th scope="col" className="num">Variants</th><th scope="col" className="num">Price (PKR)</th>{can('stock:read') && <th scope="col" className="num">Stock</th>}<th scope="col">Status</th></tr></thead>
                 <tbody>
                   {list.data.data.map((p) => (
                     <tr key={p._id} className={`clickable ${current === p._id ? 'selected' : ''}`} onClick={() => setSelected(p._id)}>
@@ -60,8 +60,9 @@ export default function Products() {
                       <td style={{ textTransform: 'capitalize' }}>{p.gender}{p.category ? ` · ${p.category}` : ''}</td>
                       <td className="num">{p.variantCount}</td>
                       <td className="num">{p.priceMin === p.priceMax ? rs(p.priceMin) : `${rs(p.priceMin)}–${rs(p.priceMax)}`}</td>
-                      <td className="num">{p.stock.toLocaleString()}</td>
-                      <td>{p.status === 'draft' ? <Badge tone="neutral" icon="◌">Draft</Badge> : p.out ? <Badge tone="crit" icon="■">{p.out} out</Badge> : p.low ? <Badge tone="warn" icon="▲">{p.low} low</Badge> : <Badge tone="ok" icon="●">In stock</Badge>}</td>
+                      {can('stock:read') && <td className="num">{(p.stock ?? 0).toLocaleString()}</td>}
+                      {/* Roles without stock:read get no stock figures from the API, so they see the product's status only. */}
+                      <td>{p.status === 'draft' ? <Badge tone="neutral" icon="◌">Draft</Badge> : p.stock === null ? <Badge tone="ok" icon="●">Available</Badge> : p.out ? <Badge tone="crit" icon="■">{p.out} out</Badge> : p.low ? <Badge tone="warn" icon="▲">{p.low} low</Badge> : <Badge tone="ok" icon="●">In stock</Badge>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -106,6 +107,7 @@ function ProductPanel({ id, onToast }) {
           {p.canSeeCost && <div className="stat-mini"><span className="small ink2">Cost</span><b>{rs(first.costPrice)}</b></div>}
         </div>
       )}
+      {!p.canSeeStock ? <SizesAndColours p={p} sizes={sizes} colors={colors} /> : <>
       <div className="card-head"><h3 style={{ flex: 1 }}>Stock by size and colour</h3>
         <label><span className="sr-only">Location</span>
           <select className="input" style={{ height: 36, width: 'auto' }} value={loc} onChange={(e) => setLoc(e.target.value)}>
@@ -136,12 +138,38 @@ function ProductPanel({ id, onToast }) {
       <p className="small muted" style={{ margin: 0 }}><span className="mono warn-t">▲</span> below minimum stock, <span className="mono neg">■</span> out. Select a cell to see SKU, stock per location and prices.</p>
       {/* key: remount per variant, otherwise the form keeps the first variant's prices and Save writes them to the next one */}
       {selectedVariant && <VariantEditor key={selectedVariant._id} v={selectedVariant} locations={p.locations} canEdit={can('product:write')} canSeeCost={p.canSeeCost} onToast={onToast} productId={p._id} />}
+      </>}
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
         {can('product:write') && <button type="button" className="btn ghost" onClick={() => setAdding(true)}><IconPlus />Add variant</button>}
         {can('stock:read') && <Link className="btn" to={`/stock?q=${encodeURIComponent(p.code)}`}>View stock</Link>}
       </div>
       {adding && <AddVariant product={p} onClose={() => setAdding(false)} onToast={onToast} />}
     </section>
+  );
+}
+
+/** Size × colour grid without stock, for roles that may see the range but not stock levels. */
+function SizesAndColours({ p, sizes, colors }) {
+  return (
+    <>
+      <div className="card-head"><h3 style={{ flex: 1 }}>Sizes and colours</h3></div>
+      <div className="table-wrap">
+        <table className="t matrix">
+          <thead><tr><th scope="col">Size</th>{colors.map((c) => <th key={c} scope="col">{c}</th>)}</tr></thead>
+          <tbody>
+            {sizes.map((s) => (
+              <tr key={s}><th scope="row">{s}</th>
+                {colors.map((c) => {
+                  const v = p.variants.find((x) => x.size === s && x.color === c);
+                  return <td key={c} className="sku">{v ? v.sku : '—'}</td>;
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="small muted" style={{ margin: 0 }}>Stock levels are not part of your role.</p>
+    </>
   );
 }
 

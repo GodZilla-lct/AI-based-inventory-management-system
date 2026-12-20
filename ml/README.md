@@ -16,7 +16,7 @@ This downloads the data (about 17 MB), trains, and writes:
 | File | What it is | In git |
 |---|---|---|
 | `artifacts/model.joblib` | The trained model (about 27 MB) | No, re-run `train.py` |
-| `artifacts/history.csv.gz` | Last two years of sales for the two shops, used by the service | Yes |
+| `artifacts/history.csv.gz` | Last two years of sales for the two shops, used by the service | No, it is competition data (see below) |
 | `artifacts/metrics.json` | Every accuracy number, as JSON | Yes |
 | `reports/metrics.md` | The same numbers as tables for the FYP report | Yes |
 
@@ -24,8 +24,18 @@ This downloads the data (about 17 MB), trains, and writes:
 
 [Kaggle: Store Item Demand Forecasting Challenge](https://www.kaggle.com/competitions/demand-forecasting-kernels-only/data),
 `train.csv`: 913,000 rows of daily sales for 50 items in 10 stores, 2013 to 2017,
-with columns `date, store, item, sales`. Kaggle needs a login, so `stocksense_ml/data.py`
-fetches the same file from two public GitHub mirrors and checks its MD5.
+with columns `date, store, item, sales`.
+
+Getting the file: if you have accepted the competition rules on Kaggle, download
+`train.csv` from the Data tab and put it at `ml/data/raw/train.csv`. `train.py`
+uses it as is when its MD5 matches. If the file is not there, `stocksense_ml/data.py`
+fetches the same file from two public GitHub mirrors and checks the MD5.
+
+Kaggle's competition rules do not allow sharing the data again, so nothing built
+from it is committed: `data/raw/`, `data/processed/` and `artifacts/history.csv.gz`
+are in `.gitignore`. `train.py` writes `history.csv.gz` on every run, and
+ai-service builds it on first start if it is missing (downloading the data if needed).
+Only summary numbers (`metrics.json`, `reports/metrics.md`) are in git.
 
 How it is mapped onto the StockSense clothing catalogue (`stocksense_ml/catalog.py`):
 

@@ -12,6 +12,7 @@ ML_DIR = Path(os.environ.get("ML_DIR", Path(__file__).resolve().parents[2] / "ml
 sys.path.insert(0, str(ML_DIR))
 
 from stocksense_ml.catalog import LOCATIONS, PRODUCT_BY_CODE  # noqa: E402
+from stocksense_ml.data import ensure_history  # noqa: E402
 from stocksense_ml.features import FEATURES, HISTORY_DAYS, MAX_HORIZON, build_features, rows_ready  # noqa: E402
 
 ARTIFACTS = Path(os.environ.get("MODEL_DIR", ML_DIR / "artifacts"))
@@ -30,7 +31,8 @@ class Forecaster:
             raise RuntimeError("model.joblib was trained with different features; re-run ml/train.py")
         self.model = bundle["model"]
         self.trained_at = bundle["trained_at"]
-        hist = pd.read_csv(artifacts / "history.csv.gz", parse_dates=["date"])
+        # Not in git (Kaggle data): ml/train.py writes it, or it is built here on first start.
+        hist = pd.read_csv(ensure_history(artifacts / "history.csv.gz"), parse_dates=["date"])
         self.history = {key: g.set_index("date")["units"].asfreq("D")
                         for key, g in hist.groupby(["product_code", "location"])}
         self.data_end = hist["date"].max().date()

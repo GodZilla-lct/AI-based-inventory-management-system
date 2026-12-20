@@ -65,6 +65,7 @@ User ──► Node POST /api/v1/chat ──► ai-service POST /chat
 cd ml
 pip install -r requirements.txt
 python train.py                 # downloads the Kaggle data (17 MB) and trains, about a minute
+                                # writes artifacts/model.joblib and artifacts/history.csv.gz (not in git)
 cd ../ai-service
 pip install -r requirements.txt
 cp .env.example .env            # Windows: copy .env.example .env

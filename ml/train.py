@@ -4,7 +4,9 @@
     python train.py --quick    # fewer trees, for a fast check
 
 Writes to ml/artifacts/: model.joblib, metrics.json, history.csv.gz, and
-ml/reports/metrics.md for the FYP report.
+ml/reports/metrics.md for the FYP report. model.joblib and history.csv.gz stay
+out of git (history.csv.gz is competition data, which Kaggle's rules do not let
+us share again).
 """
 import argparse
 import json
@@ -18,8 +20,8 @@ import pandas as pd
 from sklearn.ensemble import RandomForestRegressor
 
 from stocksense_ml.catalog import PRODUCT_BY_CODE, STORE_TO_LOCATION
-from stocksense_ml.data import PROCESSED, download, prepare
-from stocksense_ml.features import FEATURES, HISTORY_DAYS, MAX_HORIZON, build_training_frame, rows_ready
+from stocksense_ml.data import HISTORY, PROCESSED, download, prepare, write_history
+from stocksense_ml.features import FEATURES, MAX_HORIZON, build_training_frame, rows_ready
 
 ROOT = Path(__file__).resolve().parent
 ARTIFACTS = ROOT / "artifacts"
@@ -114,10 +116,7 @@ def main():
     joblib.dump({"model": final, "features": FEATURES, "trained_at": result["trained_at"],
                  "data_end": str(frame["date"].max().date())},
                 ARTIFACTS / "model.joblib", compress=3)
-    shops_hist = df[df["store"].isin(STORE_TO_LOCATION)]
-    shops_hist = shops_hist[shops_hist["date"] > df["date"].max() - pd.Timedelta(days=HISTORY_DAYS + 14)]
-    shops_hist.assign(location=shops_hist["store"].map(STORE_TO_LOCATION)).drop(columns="store") \
-        .to_csv(ARTIFACTS / "history.csv.gz", index=False)
+    write_history(df, HISTORY)
     (ARTIFACTS / "metrics.json").write_text(json.dumps(result, indent=2))
     write_report(result)
     print(json.dumps(result["daily"], indent=2))

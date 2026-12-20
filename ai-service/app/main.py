@@ -30,6 +30,8 @@ async def lifespan(app: FastAPI):
         state["forecaster"] = Forecaster()
     except FileNotFoundError as err:
         state["error"] = f"model not found ({err.filename}); run python ml/train.py"
+    except (OSError, RuntimeError) as err:
+        state["error"] = f"forecast history could not be built ({err}); run python ml/train.py"
     client, db = connect(settings.mongo_uri)
     state["mongo"] = client
     try:

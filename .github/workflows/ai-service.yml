@@ -27,10 +27,10 @@ jobs:
             ai-service/requirements.txt
       - run: pip install -r ai-service/requirements.txt
         working-directory: .
-      # The model file is not in git; a quick training run makes one for the tests.
+      # The model and the shops' sales history are not in git; a quick training run makes both.
       - run: python train.py --quick
         working-directory: ml
-      - run: git checkout -- artifacts/history.csv.gz artifacts/metrics.json reports/metrics.md
+      - run: git checkout -- artifacts/metrics.json reports/metrics.md
         working-directory: ml
       - run: python -m pytest -q
         working-directory: ai-service

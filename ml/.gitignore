@@ -3,3 +3,4 @@ __pycache__/
 *.pyc
 artifacts/model.joblib
 data/processed/
+artifacts/history.csv.gz

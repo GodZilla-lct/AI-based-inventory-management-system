@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { hasAllLocations } = require('../../middleware/scope');
+const { hasAllLocations, assertLocationAccess } = require('../../middleware/scope');
 const Sale = require('../sales/sale.model');
 const StockLevel = require('../inventory/stockLevel.model');
 const Location = require('../inventory/location.model');
@@ -14,7 +14,10 @@ const startOfDay = (d = new Date()) => { const x = new Date(d); x.setHours(0, 0,
 const oids = (ids) => ids.map((i) => new mongoose.Types.ObjectId(String(i)));
 
 function scope(user, locationId) {
-  if (locationId) return { locationId: new mongoose.Types.ObjectId(String(locationId)) };
+  if (locationId) {
+    assertLocationAccess(user, locationId); // a shop user cannot ask for another shop's figures
+    return { locationId: new mongoose.Types.ObjectId(String(locationId)) };
+  }
   if (!hasAllLocations(user)) return { locationId: { $in: oids(user.locationIds) } };
   return {};
 }

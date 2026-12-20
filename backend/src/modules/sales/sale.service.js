@@ -218,7 +218,11 @@ async function list(user, query) {
   if (query.channel) filter.channel = query.channel;
   if (query.status) filter.status = query.status;
   if (query.paymentStatus) filter.paymentStatus = { $in: String(query.paymentStatus).split(',') };
-  if (query.locationId) filter.locationId = query.locationId;
+  if (query.locationId) {
+    // Narrow within the user's scope; never widen it. Retailers keep their retailerId filter, so this only narrows for them.
+    if (user.dataScope !== 'own_retailer') assertLocationAccess(user, query.locationId);
+    filter.locationId = query.locationId;
+  }
   if (query.retailerId && user.dataScope !== 'own_retailer') filter.retailerId = query.retailerId;
   if (query.mine === 'true') filter.createdBy = user._id;
   if (query.q) filter.number = { $regex: `^${String(query.q).toUpperCase().replace(/[^A-Z0-9-]/g, '')}` };

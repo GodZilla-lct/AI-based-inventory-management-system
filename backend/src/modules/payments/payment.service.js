@@ -188,9 +188,13 @@ async function refund(user, paymentId, { reason }, { session: outer, skipSaleBal
   if (!p0) throw ApiError.notFound('Payment');
   if (p0.kind === 'refund') throw ApiError.conflict('INVALID_TRANSITION', 'A refund cannot itself be refunded.');
   assertTransition(p0.status, 'refunded');
+  const REFUND_EXCEEDS_PAID = () => ApiError.conflict('REFUND_EXCEEDS_PAID',
+    'Part of this payment was already paid back through a return, so it cannot be refunded in full. Return the remaining items instead.');
   if (!outer) {
     const sale0 = await Sale.findById(p0.saleId).lean();
     assertSaleAccess(user, sale0);
+    // Checked before the provider is asked to send money back, so a refund that would fail never reaches the wallet.
+    if (p0.amount > (sale0.amountPaid || 0)) throw REFUND_EXCEEDS_PAID();
     if (p0.method === 'digital' && p0.providerRef) await getProvider().refund({ providerRef: p0.providerRef, amount: p0.amount });
   }
   const work = async (session) => {
@@ -201,7 +205,10 @@ async function refund(user, paymentId, { reason }, { session: outer, skipSaleBal
     );
     if (!payment) throw ApiError.conflict('INVALID_TRANSITION', 'This payment was already refunded.');
     const inc = { amountPaid: -payment.amount, amountRefunded: payment.amount, ...(skipSaleBalance ? {} : { balanceDue: payment.amount }) };
-    await Sale.updateOne({ _id: payment.saleId }, { $inc: inc }, { session });
+    // Conditional on the money still held, so the sale can never be refunded more than was paid (this used to
+    // reach the database validator and come back as a 500).
+    const upd = await Sale.updateOne({ _id: payment.saleId, amountPaid: { $gte: payment.amount } }, { $inc: inc }, { session });
+    if (!upd.matchedCount) throw REFUND_EXCEEDS_PAID();
     const sale = await refreshPaymentStatus(session, payment.saleId);
     if (sale.retailerId && !skipSaleBalance) await Retailer.updateOne({ _id: sale.retailerId }, { $inc: { balance: payment.amount } }, { session });
     const original = await Receipt.findOne({ paymentId, type: 'receipt' }).session(session).lean();

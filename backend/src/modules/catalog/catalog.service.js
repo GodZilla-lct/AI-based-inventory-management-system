@@ -10,8 +10,28 @@ const StockLevel = require('../inventory/stockLevel.model');
 const Location = require('../inventory/location.model');
 const audit = require('../audit/audit.service');
 
-const COLOR_CODES = (c) => c.replace(/[^a-z]/gi, '').slice(0, 3).toUpperCase();
+// Colour code for SKUs. One word: its first 3 letters (Black -> BLA). Several words: the first letter of each
+// word before the last, then the start of the last word, so "Dark Blue" (DBL) and "Dark Green" (DGR) differ.
+const COLOR_CODES = (c) => {
+  const words = String(c).split(/[^a-z]+/i).filter(Boolean);
+  if (words.length <= 1) return (words[0] || 'X').slice(0, 3).toUpperCase();
+  const head = words.slice(0, -1).map((w) => w[0]).join('').slice(0, 2);
+  return (head + words[words.length - 1]).slice(0, 3).toUpperCase();
+};
 const makeSku = (code, size, color) => `${code}-${String(size).toUpperCase().replace(/\s+/g, '')}-${COLOR_CODES(color)}`;
+
+// Gives each generated SKU a free code: if two colours still shorten to the same letters, the later ones get -2, -3...
+// `taken` holds SKUs already used (in the database and earlier in the same batch) and is updated in place.
+function uniqueSku(taken, base) {
+  let sku = base;
+  for (let n = 2; taken.has(sku); n += 1) sku = `${base}-${n}`;
+  taken.add(sku);
+  return sku;
+}
+async function takenSkus(code, session) {
+  const rx = new RegExp(`^${escapeRegex(code)}-`, 'i');
+  return new Set(await Variant.find({ sku: rx }).session(session || null).distinct('sku'));
+}
 
 const stripCost = (user, v) => (canSeeCost(user) ? v : { ...v, costPrice: undefined, wholesalePrice: user.permissions.has('order:create') || user.permissions.has('account:own') ? v.wholesalePrice : undefined });
 
@@ -79,7 +99,9 @@ async function create(user, body) {
   if (!rows.length) throw ApiError.badRequest('NO_VARIANTS', 'Add at least one size and one colour.');
   return runInTransaction(async (s) => {
     const [p] = await Product.create([{ ...productData, code: productData.code.toUpperCase(), createdBy: user._id }], { session: s });
-    const docs = rows.map((r) => ({ ...r, productId: p._id, sku: r.sku || makeSku(p.code, r.size, r.color) }));
+    const taken = await takenSkus(p.code, s);
+    for (const r of rows) if (r.sku) taken.add(r.sku);
+    const docs = rows.map((r) => ({ ...r, productId: p._id, sku: r.sku || uniqueSku(taken, makeSku(p.code, r.size, r.color)) }));
     await Variant.insertMany(docs, { session: s });
     await audit.record(user, { action: 'product.create', entity: 'products', recordId: p._id, recordRef: `${p.name} (${p.code})`, summary: `${docs.length} variants` }, s);
     return p;
@@ -102,7 +124,8 @@ async function addVariant(user, productId, body) {
   const p = await Product.findById(productId).lean();
   if (!p) throw ApiError.notFound('Product');
   return runInTransaction(async (s) => {
-    const [v] = await Variant.create([{ ...body, productId, sku: body.sku || makeSku(p.code, body.size, body.color) }], { session: s });
+    const sku = body.sku || uniqueSku(await takenSkus(p.code, s), makeSku(p.code, body.size, body.color));
+    const [v] = await Variant.create([{ ...body, productId, sku }], { session: s });
     await audit.record(user, { action: 'variant.create', entity: 'variants', recordId: v._id, recordRef: v.sku }, s);
     return v;
   });
@@ -142,4 +165,4 @@ async function searchVariants(user, { q, locationId, limit = 20 }) {
   return Object.values(groups).slice(0, Number(limit));
 }
 
-module.exports = { list, get, create, update, addVariant, updateVariant, searchVariants, categories: () => Category.find({ status: 'active' }).sort({ name: 1 }).lean() };
+module.exports = { makeSku, list, get, create, update, addVariant, updateVariant, searchVariants, categories: () => Category.find({ status: 'active' }).sort({ name: 1 }).lean() };

@@ -51,7 +51,11 @@ export default function Account() {
             </section>
             <section className="card" style={{ flex: '1 1 320px' }}>
               <h2>Payments and receipts</h2>
-              {d.payments.map((p) => <div key={p._id} className="list-row"><div style={{ flex: 1 }}><div className="strong small">{p.receiptNumber ? <Link className="mono" to={`/verify/${p.receiptNumber}`}>{p.receiptNumber}</Link> : 'Pending'} · {METHOD[p.method]}</div><div className="small muted">{day(p.createdAt)} · {p.saleNumber} · {p.status === 'completed' ? 'verified' : p.status}</div></div><span className="strong tabular">{rs(p.amount)}</span></div>)}
+              {d.payments.map((p) => {
+                const refund = p.kind === 'refund';
+                const doc = refund ? p.creditNoteNumber : p.receiptNumber;
+                return <div key={p._id} className="list-row"><div style={{ flex: 1 }}><div className="strong small">{refund ? 'Refund ' : ''}{doc ? <Link className="mono" to={`/verify/${doc}`}>{doc}</Link> : p.status === 'pending' ? 'Pending' : '—'} · {METHOD[p.method]}</div><div className="small muted">{day(p.createdAt)} · {p.saleNumber} · {refund ? 'paid back to you' : p.status === 'completed' ? 'verified' : p.status}</div></div><span className="strong tabular">{refund ? '−' : ''}{rs(p.amount)}</span></div>;
+              })}
               <p className="small muted" style={{ margin: 0 }}>You see only your own orders and payments. Orders are placed through the brand's sales team.</p>
               <h2>Delivery history</h2>
               {(d.deliveries || []).length === 0 ? <div className="small muted">No deliveries yet</div> : (() => {

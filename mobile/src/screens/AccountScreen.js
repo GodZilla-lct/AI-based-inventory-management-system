@@ -56,9 +56,9 @@ export default function AccountScreen({ navigation }) {
         <Card>
           <H2>Payments and receipts</H2>
           {d.payments.map((p) => (
-            <Pressable key={p._id} disabled={!p.receiptNumber} onPress={() => navigation.navigate('Receipt', { number: p.receiptNumber })} accessibilityRole="button" style={[s.row, { minHeight: 52 }]}>
-              <View style={{ flex: 1 }}><Text style={{ color: C.ink, fontWeight: '500' }}>{p.receiptNumber || 'Pending'} · {METHOD[p.method]}</Text><Muted>{day(p.createdAt)} · {p.status === 'completed' ? 'verified' : p.status}</Muted></View>
-              <Text style={{ color: C.ink, fontWeight: '500' }}>{rs(p.amount)}</Text>
+            <Pressable key={p._id} disabled={!(p.receiptNumber || p.creditNoteNumber)} onPress={() => navigation.navigate('Receipt', { number: p.receiptNumber || p.creditNoteNumber })} accessibilityRole="button" style={[s.row, { minHeight: 52 }]}>
+              <View style={{ flex: 1 }}><Text style={{ color: C.ink, fontWeight: '500' }}>{p.kind === 'refund' ? `Refund ${p.creditNoteNumber || ''}` : (p.receiptNumber || (p.status === 'pending' ? 'Pending' : '—'))} · {METHOD[p.method]}</Text><Muted>{day(p.createdAt)} · {p.kind === 'refund' ? 'paid back to you' : p.status === 'completed' ? 'verified' : p.status}</Muted></View>
+              <Text style={{ color: C.ink, fontWeight: '500' }}>{p.kind === 'refund' ? '−' : ''}{rs(p.amount)}</Text>
             </Pressable>
           ))}
           <Muted>You see only your own orders and payments. Orders are placed through the brand's sales team.</Muted>

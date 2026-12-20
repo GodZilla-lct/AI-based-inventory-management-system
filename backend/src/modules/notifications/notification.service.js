@@ -29,12 +29,20 @@ async function markAllRead(user) {
 
 async function create(doc) {
   if (doc.dedupeKey) {
-    // One open alert per key: refresh it instead of piling up duplicates.
-    return Notification.findOneAndUpdate(
-      { dedupeKey: doc.dedupeKey, resolvedAt: null },
-      { $set: { ...doc, readBy: [] } },
-      { upsert: true, returnDocument: 'after' },
+    // One open alert per key: refresh it instead of piling up duplicates. The hourly scan refreshes every open
+    // alert, so it must not clear readBy, or alerts people already read come back as unread every hour.
+    // Only a change of type (low stock -> out of stock) or severity makes it unread again.
+    const open = { dedupeKey: doc.dedupeKey, resolvedAt: null };
+    const severity = doc.severity || 'info';
+    const { readBy: _ignored, ...rest } = doc;
+    const fields = { ...rest, severity };
+    const escalated = await Notification.findOneAndUpdate(
+      { ...open, $or: [{ type: { $ne: doc.type } }, { severity: { $ne: severity } }] },
+      { $set: { ...fields, readBy: [] } },
+      { returnDocument: 'after' },
     );
+    if (escalated) return escalated;
+    return Notification.findOneAndUpdate(open, { $set: fields, $setOnInsert: { readBy: [] } }, { upsert: true, returnDocument: 'after' });
   }
   return Notification.create(doc);
 }

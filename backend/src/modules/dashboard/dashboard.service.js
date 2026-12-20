@@ -7,10 +7,11 @@ const Retailer = require('../parties/retailer.model');
 const Variant = require('../catalog/variant.model');
 const notifications = require('../notifications/notification.service');
 
-const DAY = 864e5;
+const ApiError = require('../../utils/ApiError');
+const { DAY, startOfDayPK, startOfMonthPK, reportRange } = require('../../utils/time');
 // Revenue is net of returns.
 const NET = { $subtract: ['$total', { $ifNull: ['$returnedAmount', 0] }] };
-const startOfDay = (d = new Date()) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+const startOfDay = startOfDayPK;
 const oids = (ids) => ids.map((i) => new mongoose.Types.ObjectId(String(i)));
 
 function scope(user, locationId) {
@@ -61,7 +62,7 @@ async function summary(user, { locationId } = {}) {
 
   const alerts = (await notifications.listFor(user)).items.slice(0, 6);
 
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const monthStart = startOfMonthPK(now);
   const byLocation = await Sale.aggregate([
     { $match: { ...match, status: 'completed', createdAt: { $gte: monthStart } } },
     { $group: { _id: { channel: '$channel', locationId: '$locationId' }, total: { $sum: NET } } },
@@ -139,22 +140,31 @@ async function trending(user, { limit = 8 } = {}) {
 /** Live reports (stock by variant/location and sales by day) for the Insights screen. */
 async function salesReport(user, { from, to, channel }) {
   const match = { ...scope(user), status: 'completed' };
-  const f = from ? new Date(from) : new Date(Date.now() - 30 * DAY);
-  const t = to ? new Date(to) : new Date();
-  match.createdAt = { $gte: f, $lte: t };
+  const { from: f, to: t } = reportRange({ from, to });
+  if (Number.isNaN(f.getTime()) || Number.isNaN(t.getTime())) throw ApiError.badRequest('BAD_DATE', 'Use dates like 2026-12-01.');
+  match.createdAt = { $gte: f, $lt: t };
   if (channel) match.channel = channel;
   const [byProduct, totalsRow] = await Promise.all([
     Sale.aggregate([
       { $match: match }, { $unwind: '$lineItems' },
-      { $group: { _id: '$lineItems.productId', units: { $sum: '$lineItems.quantity' }, revenue: { $sum: '$lineItems.lineTotal' }, cost: { $sum: { $multiply: ['$lineItems.unitCost', '$lineItems.quantity'] } } } },
+      // Returned pieces come off units, revenue (pro rata of the line total) and cost, so profit is not overstated.
+      { $addFields: { kept: { $subtract: ['$lineItems.quantity', { $ifNull: ['$lineItems.returnedQty', 0] }] } } },
+      { $group: {
+        _id: '$lineItems.productId',
+        units: { $sum: '$kept' },
+        returnedUnits: { $sum: { $ifNull: ['$lineItems.returnedQty', 0] } },
+        revenue: { $sum: { $round: [{ $divide: [{ $multiply: ['$lineItems.lineTotal', '$kept'] }, '$lineItems.quantity'] }, 0] } },
+        cost: { $sum: { $multiply: ['$lineItems.unitCost', '$kept'] } },
+      } },
       { $lookup: { from: 'products', localField: '_id', foreignField: '_id', as: 'p' } }, { $unwind: '$p' },
-      { $project: { name: '$p.name', code: '$p.code', units: 1, revenue: 1, cost: 1 } }, { $sort: { revenue: -1 } }, { $limit: 100 },
+      { $project: { name: '$p.name', code: '$p.code', units: 1, returnedUnits: 1, revenue: 1, cost: 1 } }, { $sort: { revenue: -1 } }, { $limit: 100 },
     ]),
     Sale.aggregate([{ $match: match }, { $group: { _id: '$channel', revenue: { $sum: NET }, orders: { $sum: 1 }, units: { $sum: '$itemCount' } } }]),
   ]);
   const showCost = user.permissions.has('product:view_cost');
   return {
-    from: f, to: t, basis: 'Completed (not cancelled) sales by creation date. Revenue after discounts. Gross profit = revenue − cost snapshot at time of sale.',
+    from: f, to: t,
+    basis: 'Completed (not cancelled) sales by creation date, in Pakistan time. Revenue after line discounts and net of returns. Gross profit = revenue − cost snapshot at time of sale, for the pieces the customer kept.',
     byChannel: totalsRow, byProduct: byProduct.map((r) => (showCost ? { ...r, grossProfit: r.revenue - r.cost } : { ...r, cost: undefined })),
   };
 }

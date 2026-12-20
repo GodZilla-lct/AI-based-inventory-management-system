@@ -49,7 +49,12 @@ api.interceptors.response.use((r) => r, async (error) => {
   const original = error.config;
   if (error.response?.status === 401 && !original._retried && !original.url.startsWith('/auth/')) {
     original._retried = true;
-    try { await refresh(); return api(original); } catch { await clearSession(); onSignedOut(); }
+    try { await refresh(); return api(original); } catch (e) {
+      // Sign out only when the server rejected the refresh token. A dropped network during refresh keeps the
+      // session, so the user is not logged out for going through a dead zone.
+      const rejected = e?.message === 'no session' || [400, 401, 403].includes(e?.response?.status);
+      if (rejected) { await clearSession(); onSignedOut(); }
+    }
   }
   return Promise.reject(error);
 });

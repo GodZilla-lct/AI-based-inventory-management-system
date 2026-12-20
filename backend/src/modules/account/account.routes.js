@@ -25,7 +25,16 @@ router.get('/', requirePermission('account:own'), async (req, res) => {
     retailer: { _id: retailer._id, name: retailer.name, city: retailer.city, balance: retailer.balance, creditLimit: retailer.creditLimit, creditTermsDays: retailer.creditTermsDays },
     nextDue: open[0] ? { date: open[0].dueDate, number: open[0].number, amount: open[0].balanceDue } : null,
     orders: orders.map((o) => ({ _id: o._id, number: o.number, total: o.total, amountPaid: o.amountPaid, balanceDue: o.balanceDue, itemCount: o.itemCount, paymentStatus: o.paymentStatus, dispatchStatus: o.dispatchStatus, status: o.status, createdAt: o.createdAt, lineItems: o.lineItems })),
-    payments: payments.map((p) => ({ _id: p._id, saleNumber: p.saleNumber, method: p.method, amount: p.amount, status: p.status, createdAt: p.createdAt, receiptNumber: receipts.find((r) => String(r.paymentId) === String(p._id) && r.type === 'receipt')?.number })),
+    // A refund (money paid back for a return) has a credit note, not a receipt. Without `kind` and the credit-note
+    // number the apps showed refunds as "Pending" payments.
+    payments: payments.map((p) => {
+      const isRefund = p.kind === 'refund';
+      const doc = receipts.find((r) => String(r.paymentId) === String(p._id) && r.type === (isRefund ? 'credit_note' : 'receipt'));
+      return {
+        _id: p._id, kind: isRefund ? 'refund' : 'payment', saleNumber: p.saleNumber, method: p.method, amount: p.amount, status: p.status, createdAt: p.createdAt,
+        receiptNumber: isRefund ? undefined : doc?.number, creditNoteNumber: isRefund ? doc?.number : undefined,
+      };
+    }),
     receipts: receipts.map((r) => ({ ...r, verifyCode: verifyCode(r.signature), signature: undefined })),
     deliveries,
   });

@@ -20,6 +20,12 @@ function createApp() {
 
   app.get('/api/v1/health', (_req, res) => res.json({ success: true, data: { status: 'ok', time: new Date() }, error: null }));
 
+  // API docs (Swagger UI). The spec is built once from the route list and the Zod validators.
+  const swaggerUi = require('swagger-ui-express');
+  const spec = require('./docs/openapi').buildSpec();
+  app.get('/api/docs.json', (_req, res) => res.json(spec));
+  app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(spec, { customSiteTitle: 'StockSense API' }));
+
   // Public
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/receipts', receiptPublicRouter); // GET /receipts/verify/:number

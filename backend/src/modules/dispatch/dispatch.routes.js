@@ -28,4 +28,5 @@ router.get('/:id', requirePermission('dispatch:read'), async (req, res) => ok(re
 router.patch('/:id', requirePermission('dispatch:manage'), validate(v.assign), async (req, res) => ok(res, await svc.assign(req.user, req.params.id, req.body)));
 router.post('/:id/status', requirePermission('dispatch:manage'), validate(v.status), async (req, res) => ok(res, await svc.setStatus(req.user, req.params.id, req.body)));
 
+router.schemas = v; // used by the OpenAPI docs
 module.exports = router;

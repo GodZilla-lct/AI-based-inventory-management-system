@@ -59,4 +59,5 @@ router.patch('/:id', requirePermission('supplier:write'), validate(schema.partia
   ok(res, doc);
 });
 
+router.schemas = { supplier: schema }; // used by the OpenAPI docs
 module.exports = router;

@@ -24,4 +24,5 @@ router.get('/logs', requirePermission('audit:read'), validate(logQuery, 'query')
   ok(res, rows, 200, { total, page: req.validQuery.page, limit: req.validQuery.limit, stats });
 });
 
+router.schemas = { ask: askSchema }; // used by the OpenAPI docs
 module.exports = router;

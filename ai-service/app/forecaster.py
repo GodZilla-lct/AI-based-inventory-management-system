@@ -34,6 +34,22 @@ class Forecaster:
         self.history = {key: g.set_index("date")["units"].asfreq("D")
                         for key, g in hist.groupby(["product_code", "location"])}
         self.data_end = hist["date"].max().date()
+        self.product_codes = frozenset(code for code, _ in self.history)
+        self._cache: dict = {}
+
+    def cached_forecast(self, product_code: str, location: str, days: int) -> dict:
+        """Forecast from the built-in history. The model and history never change while the
+        service runs, so each (product, shop, days) is computed once."""
+        # Start tomorrow when the history ends before today, so the dates line up with the calendar.
+        start = max(self.data_end, date.today()) + timedelta(days=1)
+        key = (product_code, location, days, start)
+        if key not in self._cache:
+            self._cache[key] = self.forecast(product_code, location, start, days)
+        return self._cache[key]
+
+    def recent_units(self, product_code: str, location: str, days: int) -> float:
+        """Units in the model's own history over its last `days` days."""
+        return float(self.history[(product_code, location)].iloc[-days:].sum())
 
     def forecast(self, product_code: str, location: str, start: date | None, days: int,
                  history: list[tuple[date, float]] | None = None) -> dict:

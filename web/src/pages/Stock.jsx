@@ -22,7 +22,7 @@ export default function Stock() {
 
   return (
     <>
-      <TopBar title="Stock by location" sub={c ? `${levelsMeta.data.meta.locations.length} locations · ${c.out + c.low} variants need attention · ${asOf()}` : 'Loading'} />
+      <TopBar title="Stock by location" sub={c ? `${levelsMeta.data.meta.locations.length === 1 ? levelsMeta.data.meta.locations[0].name : `${levelsMeta.data.meta.locations.length} locations`} · ${c.out + c.low} ${c.out + c.low === 1 ? 'variant needs' : 'variants need'} attention · ${asOf()}` : 'Loading'} />
       <div className="card-head">
         <Tabs label="Stock views" value={tab} onChange={setTab} tabs={[{ value: 'levels', label: 'Stock levels' }, { value: 'movements', label: 'Movements ledger' }, { value: 'transfers', label: 'Transfers', count: pendingTransfers.data?.meta?.total }, can('supplier:read') && { value: 'suppliers', label: 'Suppliers' }].filter(Boolean)} />
         <div style={{ flex: 1 }} />

@@ -33,7 +33,7 @@ export default function Sales() {
       <div className="card-head">
         <Tabs label="Sales views" value={tab} onChange={setTab} tabs={tabs} />
         <div style={{ flex: 1 }} />
-        {can('sale:create') && <button type="button" className="btn ghost" onClick={() => setNewSale(true)}><IconPlus />New shop sale</button>}
+        {can('sale:create') && <button type="button" className={`btn ${can('order:create') ? 'ghost' : 'accent'}`} onClick={() => setNewSale(true)}><IconPlus />New shop sale</button>}
         {can('order:create') && <button type="button" className="btn accent" onClick={() => setNewOrder(true)}><IconPlus />New retailer order</button>}
       </div>
       {tab === 'shop' && <SalesList channel="shop" onToast={setToast} />}

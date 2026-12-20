@@ -37,6 +37,14 @@ async function summary(user, { locationId } = {}) {
   const now = new Date();
   const monthStart = startOfMonthPK(now);
   const stockMatch = match.locationId ? { locationId: match.locationId } : {};
+  // The locations whose stock these cards may show: the one asked for, the user's own shops, or all of them.
+  const visibleLoc = (id) => {
+    if (!match.locationId) return true;
+    if (match.locationId.$in) return match.locationId.$in.some((x) => String(x) === String(id));
+    return String(match.locationId) === String(id);
+  };
+  // Receivables are every retailer's balance, so only roles that may read retailers get them (PBAC).
+  const seesRetailers = user.permissions.has('retailer:read');
   // The cards are independent, so every query runs at once (one round trip instead of ten in a row).
   const [todayS, yesterdayS, hourly, locations, stockByLoc, variantCount, lowAgg, recv, alertList, byLocation] = await Promise.all([
     salesBetween(match, today, new Date(today.getTime() + DAY)),
@@ -48,7 +56,13 @@ async function summary(user, { locationId } = {}) {
     ]),
     Location.activeCached(),
     StockLevel.aggregate([{ $match: stockMatch }, { $group: { _id: '$locationId', units: { $sum: '$quantity' } } }]),
-    Variant.countDocuments({ status: 'active' }),
+    // Variants the in-scope locations carry (the whole catalogue for all-location users).
+    match.locationId
+      ? StockLevel.aggregate([
+        { $match: stockMatch }, { $group: { _id: '$variantId' } },
+        { $lookup: { from: 'variants', localField: '_id', foreignField: '_id', as: 'v' } }, { $match: { 'v.status': 'active' } }, { $count: 'n' },
+      ]).then((r) => r[0]?.n || 0)
+      : Variant.countDocuments({ status: 'active' }),
     // Low stock per (variant, location) within scope
     StockLevel.aggregate([
       { $match: stockMatch },
@@ -56,7 +70,7 @@ async function summary(user, { locationId } = {}) {
       { $match: { 'v.status': 'active', $expr: { $lt: ['$quantity', '$v.minStock'] } } },
       { $group: { _id: null, out: { $sum: { $cond: [{ $eq: ['$quantity', 0] }, 1, 0] } }, low: { $sum: { $cond: [{ $gt: ['$quantity', 0] }, 1, 0] } } } },
     ]),
-    Retailer.aggregate([{ $match: { status: 'active' } }, { $group: { _id: null, total: { $sum: { $max: ['$balance', 0] } }, onCredit: { $sum: { $cond: [{ $gt: ['$balance', 0] }, 1, 0] } }, overLimit: { $sum: { $cond: [{ $gt: ['$balance', '$creditLimit'] }, 1, 0] } } } }]),
+    !seesRetailers ? null : Retailer.aggregate([{ $match: { status: 'active' } }, { $group: { _id: null, total: { $sum: { $max: ['$balance', 0] } }, onCredit: { $sum: { $cond: [{ $gt: ['$balance', 0] }, 1, 0] } }, overLimit: { $sum: { $cond: [{ $gt: ['$balance', '$creditLimit'] }, 1, 0] } } } }]),
     notifications.listFor(user),
     Sale.aggregate([
       { $match: { ...match, status: 'completed', createdAt: { $gte: monthStart } } },
@@ -81,10 +95,11 @@ async function summary(user, { locationId } = {}) {
     salesToday: { ...todayS, yesterday: yesterdayS.total, yesterdayCount: yesterdayS.count, changePct: yesterdayS.total ? Math.round(((todayS.total - yesterdayS.total) / yesterdayS.total) * 100) : null, hourly: hourly.map((h) => ({ hour: h._id, total: h.total })) },
     stock: {
       units: stockTotal, variants: variantCount,
-      byLocation: locations.map((l) => ({ _id: l._id, name: l.name, type: l.type, units: unitsAt.get(String(l._id)) || 0 })).filter((l) => !match.locationId || String(l._id) === String(match.locationId)),
+      // Filter before mapping: a shop user must not learn other locations' names or units from this list.
+      byLocation: locations.filter((l) => visibleLoc(l._id)).map((l) => ({ _id: l._id, name: l.name, type: l.type, units: unitsAt.get(String(l._id)) || 0 })),
     },
     lowStock: { out: lowAgg[0]?.out || 0, low: lowAgg[0]?.low || 0 },
-    receivables: recv[0] || { total: 0, onCredit: 0, overLimit: 0 },
+    receivables: seesRetailers ? (recv[0] || { total: 0, onCredit: 0, overLimit: 0 }) : null,
     alerts,
     salesByLocationThisMonth: byLocRows,
   };
@@ -118,10 +133,12 @@ async function salesSeries(user, { days = 14, locationId } = {}) {
 const MIN_VOLUME = 20;
 async function trending(user, { limit = 8 } = {}) {
   const now = Date.now();
+  // Shop staff see what sells in their own shops and the stock they hold there, not the whole network's.
+  const own = hasAllLocations(user) ? null : oids(user.locationIds);
   const recentFrom = new Date(now - 30 * DAY);
   const prevFrom = new Date(now - 60 * DAY);
   const rows = await Sale.aggregate([
-    { $match: { status: 'completed', createdAt: { $gte: prevFrom } } },
+    { $match: { status: 'completed', createdAt: { $gte: prevFrom }, ...(own ? { locationId: { $in: own } } : {}) } },
     { $unwind: '$lineItems' },
     { $group: {
       _id: '$lineItems.productId',
@@ -133,10 +150,12 @@ async function trending(user, { limit = 8 } = {}) {
     { $sort: { growthPct: -1, recent: -1 } },
     { $limit: Number(limit) },
     { $lookup: { from: 'products', localField: '_id', foreignField: '_id', as: 'p' } }, { $unwind: '$p' },
-    { $lookup: { from: 'stock_levels', localField: '_id', foreignField: 'productId', as: 'lv' } },
+    { $lookup: own
+      ? { from: 'stock_levels', let: { pid: '$_id' }, pipeline: [{ $match: { $expr: { $and: [{ $eq: ['$productId', '$$pid'] }, { $in: ['$locationId', own] }] } } }], as: 'lv' }
+      : { from: 'stock_levels', localField: '_id', foreignField: 'productId', as: 'lv' } },
     { $project: { name: '$p.name', code: '$p.code', recent: 1, previous: 1, growthPct: 1, inStock: { $sum: '$lv.quantity' } } },
   ]);
-  return { items: rows, basis: `Units sold in the last 30 days vs the 30 days before. Products under ${MIN_VOLUME} units are skipped. An estimate, not a guarantee.` };
+  return { items: rows, scope: own ? 'own_locations' : 'all', basis: `${own ? 'Your shop only. ' : ''}Units sold in the last 30 days vs the 30 days before. Products under ${MIN_VOLUME} units are skipped. An estimate, not a guarantee.` };
 }
 
 /** Live reports (stock by variant/location and sales by day) for the Insights screen. */

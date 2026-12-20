@@ -109,8 +109,9 @@ function ProductPanel({ id, onToast }) {
       <div className="card-head"><h3 style={{ flex: 1 }}>Stock by size and colour</h3>
         <label><span className="sr-only">Location</span>
           <select className="input" style={{ height: 36, width: 'auto' }} value={loc} onChange={(e) => setLoc(e.target.value)}>
-            <option value="">All locations</option>
-            {p.locations.map((l) => <option key={l._id} value={l._id}>{l.name}</option>)}
+            {/* A single-shop user only gets their own shop back, so "All locations" would mislabel it. */}
+            <option value="">{p.locations.length === 1 ? p.locations[0].name : 'All locations'}</option>
+            {p.locations.length > 1 && p.locations.map((l) => <option key={l._id} value={l._id}>{l.name}</option>)}
           </select>
         </label>
       </div>

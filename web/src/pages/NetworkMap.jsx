@@ -99,14 +99,14 @@ export default function NetworkMap() {
 
   return (
     <>
-      <TopBar title="Network map" sub={`${branches.length} branches · ${retailers.length} retailers · ${cities} cities${canDispatch ? ` · ${onRoad.length} trucks on the road` : ''}`} live={canDispatch} />
+      <TopBar title="Network map" sub={`${branches.length} branches${retailers.length ? ` · ${retailers.length} retailers` : ''} · ${cities} cities${canDispatch ? ` · ${onRoad.length} trucks on the road` : ''}`} live={canDispatch} />
       <ErrorBox error={locs.error || rets.error || lanesQ.error || activeQ.error} />
       <div className="row">
         <section className="card map-card" style={{ flex: '2 1 520px' }}>
           <div className="map-head">
             <h2>Deliveries</h2>
             <ul className="map-legend" aria-label="Legend">
-              <li><i className="lg wh" />Warehouse</li><li><i className="lg shop" />Shop</li><li><i className="lg ret" />Retailer</li><li><i className="lg lane" />Lane with deliveries</li>{canDispatch && <li><span className="mono" aria-hidden="true">▶</span>Truck on the road</li>}
+              <li><i className="lg wh" />Warehouse</li><li><i className="lg shop" />Shop</li>{retailers.length > 0 && <><li><i className="lg ret" />Retailer</li><li><i className="lg lane" />Lane with deliveries</li></>}{canDispatch && <li><span className="mono" aria-hidden="true">▶</span>Truck on the road</li>}
             </ul>
           </div>
           {locs.isLoading ? <Loading rows={8} /> : (

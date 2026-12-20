@@ -69,12 +69,22 @@ export default function Dashboard() {
             <div className="foot" style={{ color: 'var(--accent-ink)', display: 'flex', alignItems: 'center', gap: 8 }}>Review and reorder <IconArrow /></div>
           </Link>
 
-          <div className="kpi tilt" {...tilt}>
-            <div className="label-row">Retailer receivables</div>
-            <div className="big">{pkr(s.receivables.total)}</div>
-            <div className="small muted tabular">{s.receivables.onCredit} retailers on credit · {s.receivables.overLimit} over limit</div>
-            <div className="foot"><Link to="/sales?tab=retailers" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>View balances <IconArrow /></Link></div>
-          </div>
+          {s.receivables ? (
+            <div className="kpi tilt" {...tilt}>
+              <div className="label-row">Retailer receivables</div>
+              <div className="big">{pkr(s.receivables.total)}</div>
+              <div className="small muted tabular">{s.receivables.onCredit} retailers on credit · {s.receivables.overLimit} over limit</div>
+              <div className="foot"><Link to="/sales?tab=retailers" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>View balances <IconArrow /></Link></div>
+            </div>
+          ) : (
+            // Same card, same place, but nothing about retailer balances: this role may not read retailers.
+            <div className="kpi tilt" {...tilt}>
+              <div className="label-row">Retailer receivables</div>
+              <div className="big muted" aria-hidden="true">—</div>
+              <div className="small muted">Retailer accounts are handled by head office.</div>
+              <div className="foot small muted">Not part of your role</div>
+            </div>
+          )}
         </section>
       )}
 
@@ -82,19 +92,19 @@ export default function Dashboard() {
         <section className="card" style={{ flex: '3 1 560px' }}>
           <div className="card-head">
             <h2>Sales, last {days} days</h2>
-            <span className="legend"><span><i style={{ background: 'var(--ink)' }} />Shops</span><span><i style={{ background: 'var(--accent)' }} />Retailers</span></span>
+            <span className="legend"><span><i style={{ background: 'var(--ink)' }} />{allLocations ? 'Shops' : 'Your shop'}</span>{allLocations && <span><i style={{ background: 'var(--accent)' }} />Retailers</span>}</span>
             <div className="seg" role="group" aria-label="Range">
               {[7, 14, 30].map((d) => <button key={d} type="button" aria-pressed={days === d} onClick={() => setDays(d)}>{d} days</button>)}
             </div>
           </div>
           {!series.data ? <Loading /> : (
-            <div className="chart" role="img" aria-label={`Daily sales for the last ${days} days, shops and retailers`}>
+            <div className="chart" role="img" aria-label={`Daily sales for the last ${days} days, ${allLocations ? 'shops and retailers' : 'your shop'}`}>
               <div className="y" aria-hidden="true">{[1, 0.75, 0.5, 0.25, 0].map((f) => <span key={f}>{f ? short(top * f) : '0'}</span>)}</div>
               <div className="plot">
                 <div className="grid" aria-hidden="true">{[0, 1, 2, 3, 4].map((i) => <i key={i} />)}</div>
                 <div className="bars">
                   {series.data.map((d, i) => (
-                    <div key={`${days}-${d.date}`} className="bar" style={{ animationDelay: `${i * 18}ms` }} title={`${d.date}: shops ${pkr(d.shop)} (${d.shopCount}), retailers ${pkr(d.retailer)} (${d.retailerCount})`}>
+                    <div key={`${days}-${d.date}`} className="bar" style={{ animationDelay: `${i * 18}ms` }} title={allLocations ? `${d.date}: shops ${pkr(d.shop)} (${d.shopCount}), retailers ${pkr(d.retailer)} (${d.retailerCount})` : `${d.date}: ${pkr(d.shop)} (${d.shopCount} sales)`}>
                       <div style={{ height: `${(d.retailer / top) * 100}%`, background: 'var(--accent)', borderRadius: '3px 3px 0 0' }} />
                       <div style={{ height: `${(d.shop / top) * 100}%`, background: 'var(--ink)', borderRadius: d.retailer ? 0 : '3px 3px 0 0' }} />
                     </div>
@@ -109,7 +119,9 @@ export default function Dashboard() {
         </section>
         <section className="card" style={{ flex: '1 1 300px' }}>
           <div className="card-head"><h2>Alerts</h2><Link to="/stock?status=attention" className="small strong">See all</Link></div>
-          {s && s.alerts.length === 0 && <div className="muted">No alerts. Stock is above minimum everywhere.</div>}
+          {s && s.alerts.length === 0 && (attention > 0
+            ? <div className="muted">No alerts for your role. {attention} {attention === 1 ? 'variant is' : 'variants are'} low or out of stock{allLocations ? '' : ' at your shop'}: <Link to="/stock?status=attention">review stock</Link>.</div>
+            : <div className="muted">No alerts. Stock is above minimum {allLocations ? 'everywhere' : 'at your shop'}.</div>)}
           {s?.alerts.map((a) => {
             const sv = severity(a.severity);
             return (

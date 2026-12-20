@@ -9,7 +9,7 @@ Document and the approved UI design (black/white with an orange accent).
 | `web/` | Desktop web app (dashboard, products, stock, sales, insights, settings) | React 19, Vite, React Router, TanStack Query, Axios |
 | `mobile/` | Android app for shop staff and retailers | Expo SDK 58, React Native, React Navigation, SecureStore |
 | `database/` | Standalone database layer: Mongoose models, validators, services, seed, ER diagrams (`database/docs/`) and edge-case tests | Node, Mongoose |
-| `docs/` | Project documents: Requirements, Technical Requirements, Architecture, 30% progress report | PDF, DOCX |
+| `docs/` | Project documents: Requirements, Technical Requirements, Architecture (v2 in `Architecture_Document.md` and `.docx`), 30% progress report | PDF, DOCX |
 | `ml/` | Random forest sales forecast, trained on the Kaggle store-item benchmark mapped onto the catalogue | Python, scikit-learn |
 | `ai-service/` | Forecasts and the read-only AI assistant (Qwen 2.5 3B, 4-bit, through Ollama). Node reaches it only through `integrations/aiGateway.js` | Python, FastAPI, PyMongo |
 
@@ -110,7 +110,7 @@ Without it the web app still works: the Ask button replies that the assistant is
 
 ## Not built yet
 
-Live GPS tracking, PDF/CSV export, FCM push (needs an Expo development build), real JazzCash/Easypaisa sandbox, Swagger docs, assistant on mobile.
+Live GPS tracking, PDF/CSV export, FCM push (needs an Expo development build), real JazzCash/Easypaisa sandbox, assistant on mobile. API docs: Swagger UI at `/api/docs` on the backend.
 
 ## Layout
 

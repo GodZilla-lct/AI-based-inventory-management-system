@@ -111,3 +111,36 @@ describe('Stock ledger and alerts', () => {
     expect(again.status).toBe(409);
   });
 });
+
+describe('Password reset ends existing sessions (bug 5)', () => {
+  test('old access and refresh tokens stop working; the new password works', async () => {
+    const admin = await login(ctx.app, 'admin@t.test');
+    const created = await request(ctx.app).post('/api/v1/users').set('Authorization', `Bearer ${admin}`)
+      .send({ name: 'Reset Me', email: 'reset@t.test', password: 'Password@123', roleKey: 'salesperson', locationIds: [String(ctx.shop._id)] });
+    expect(created.status).toBe(201);
+    const first = await request(ctx.app).post('/api/v1/auth/login').send({ email: 'reset@t.test', password: 'Password@123', client: 'mobile' });
+    const { accessToken, refreshToken } = first.body.data;
+    const asOld = () => request(ctx.app).get('/api/v1/sales').set('Authorization', `Bearer ${accessToken}`);
+    expect((await asOld()).status).toBe(200);
+
+    await new Promise((r) => setTimeout(r, 1100)); // JWT iat has 1-second resolution
+    const reset = await request(ctx.app).patch(`/api/v1/users/${created.body.data._id}`).set('Authorization', `Bearer ${admin}`).send({ password: 'NewPassword@456' });
+    expect(reset.status).toBe(200);
+
+    expect((await asOld()).status).toBe(401);
+    expect((await request(ctx.app).post('/api/v1/auth/refresh').send({ refreshToken })).status).toBe(401);
+    expect((await request(ctx.app).post('/api/v1/auth/login').send({ email: 'reset@t.test', password: 'Password@123', client: 'mobile' })).status).toBe(401);
+    const fresh = await request(ctx.app).post('/api/v1/auth/login').send({ email: 'reset@t.test', password: 'NewPassword@456', client: 'mobile' });
+    expect(fresh.status).toBe(200);
+    expect((await request(ctx.app).get('/api/v1/sales').set('Authorization', `Bearer ${fresh.body.data.accessToken}`)).status).toBe(200);
+  });
+
+  test('editing a user without changing the password keeps their sessions', async () => {
+    const admin = await login(ctx.app, 'admin@t.test');
+    const first = await request(ctx.app).post('/api/v1/auth/login').send({ email: 'reset@t.test', password: 'NewPassword@456', client: 'mobile' });
+    const users = await request(ctx.app).get('/api/v1/users').set('Authorization', `Bearer ${admin}`);
+    const id = users.body.data.find((u) => u.email === 'reset@t.test')._id;
+    expect((await request(ctx.app).patch(`/api/v1/users/${id}`).set('Authorization', `Bearer ${admin}`).send({ phone: '03001234567' })).status).toBe(200);
+    expect((await request(ctx.app).post('/api/v1/auth/refresh').send({ refreshToken: first.body.data.refreshToken })).status).toBe(200);
+  });
+});

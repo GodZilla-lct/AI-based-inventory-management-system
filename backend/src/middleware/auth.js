@@ -29,6 +29,9 @@ async function authenticate(req, _res, next) {
   }
   const user = await User.findById(payload.sub).lean();
   if (!user || user.status !== 'active') return next(ApiError.unauthorized('This account is not active.'));
+  if (user.passwordChangedAt && payload.iat < Math.floor(new Date(user.passwordChangedAt).getTime() / 1000)) {
+    return next(ApiError.unauthorized('Your password was changed. Please sign in again.'));
+  }
   const role = await loadRole(user.roleKey);
   if (!role) return next(ApiError.forbidden('Your role no longer exists.'));
   req.user = {

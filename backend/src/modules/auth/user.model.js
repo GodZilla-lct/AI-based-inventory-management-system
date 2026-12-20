@@ -12,6 +12,7 @@ const userSchema = new mongoose.Schema({
   phone: String,
   failedLoginCount: { type: Number, default: 0 },
   lockedUntil: Date,
+  passwordChangedAt: Date, // access tokens issued before this are refused
   lastLoginAt: Date,
   deviceTokens: { type: [String], default: [] },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

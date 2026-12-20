@@ -119,7 +119,7 @@ async function updateUser(actor, id, body) {
     if (!role) throw ApiError.badRequest('UNKNOWN_ROLE', 'Pick a valid role.');
     update.roleId = role._id;
   }
-  if (body.password) { update.passwordHash = await bcrypt.hash(body.password, 10); delete update.password; update.failedLoginCount = 0; update.lockedUntil = null; }
+  if (body.password) { update.passwordHash = await bcrypt.hash(body.password, 10); delete update.password; update.failedLoginCount = 0; update.lockedUntil = null; update.passwordChangedAt = new Date(); }
   if (String(id) === actor.id && (body.status === 'inactive' || (body.roleKey && body.roleKey !== actor.roleKey))) {
     throw ApiError.badRequest('SELF_CHANGE', 'You cannot deactivate yourself or change your own role.');
   }
@@ -127,7 +127,9 @@ async function updateUser(actor, id, body) {
     const before = await User.findById(id).session(s).lean();
     if (!before) throw ApiError.notFound('User');
     const u = await User.findByIdAndUpdate(id, update, { returnDocument: 'after', runValidators: true, session: s });
-    if (body.status === 'inactive') await Session.updateMany({ userId: id, revokedAt: null }, { $set: { revokedAt: new Date() } }, { session: s });
+    // A password reset or deactivation signs the user out everywhere: refresh tokens are revoked here,
+    // and access tokens issued before passwordChangedAt are refused by authenticate().
+    if (body.status === 'inactive' || body.password) await Session.updateMany({ userId: id, revokedAt: null }, { $set: { revokedAt: new Date() } }, { session: s });
     const action = body.status === 'inactive' ? 'user.deactivate' : body.status === 'active' && before.status !== 'active' ? 'user.activate' : 'user.update';
     await audit.record(actor, {
       action, entity: 'users', recordId: u._id, recordRef: u.name,

@@ -2,6 +2,12 @@
 import os
 from dataclasses import dataclass, field
 
+try:  # read ai-service/.env when python-dotenv is installed
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
 
 def _bool(name: str, default: bool = False) -> bool:
     return os.environ.get(name, str(default)).strip().lower() in {"1", "true", "yes", "on"}
@@ -17,7 +23,7 @@ class Settings:
     # Shared with the Node backend (AI_SHARED_SECRET there). Node signs a short-lived service token with it.
     shared_secret: str = field(default_factory=lambda: os.environ.get("AI_SHARED_SECRET", ""))
     ollama_url: str = field(default_factory=lambda: os.environ.get("OLLAMA_URL", "http://localhost:11434"))
-    ollama_model: str = field(default_factory=lambda: os.environ.get("OLLAMA_MODEL", "qwen2.5:3b"))
+    ollama_model: str = field(default_factory=lambda: os.environ.get("OLLAMA_MODEL", "qwen2.5:3b-instruct-q4_K_M"))
     ollama_timeout_s: float = field(default_factory=lambda: float(os.environ.get("OLLAMA_TIMEOUT_S", "60")))
     # JSON Lines log of every question, query, result and answer (one line per chat turn).
     log_path: str = field(default_factory=lambda: os.environ.get("AI_LOG_PATH", "logs/assistant.jsonl"))

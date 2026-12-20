@@ -7,3 +7,4 @@ pytest>=8
 pymongo>=4.8
 pyjwt>=2.9
 mongomock>=4.2
+python-dotenv>=1.0

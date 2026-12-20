@@ -10,7 +10,8 @@ Document and the approved UI design (black/white with an orange accent).
 | `mobile/` | Android app for shop staff and retailers | Expo SDK 58, React Native, React Navigation, SecureStore |
 | `database/` | Standalone database layer: Mongoose models, validators, services, seed, ER diagrams (`database/docs/`) and edge-case tests | Node, Mongoose |
 | `docs/` | Project documents: Requirements, Technical Requirements, Architecture, 30% progress report | PDF, DOCX |
-| `ai-service/` | FastAPI chatbot + trends | Phase 2 (Node already has `integrations/aiGateway.js` and `POST /api/v1/chat`) |
+| `ml/` | Random forest sales forecast, trained on the Kaggle store-item benchmark mapped onto the catalogue | Python, scikit-learn |
+| `ai-service/` | Forecasts and the read-only AI assistant (Qwen 2.5 3B, 4-bit, through Ollama). Node reaches it only through `integrations/aiGateway.js` | Python, FastAPI, PyMongo |
 
 JavaScript only (no TypeScript). All money is stored as integer paisa.
 
@@ -72,7 +73,7 @@ npx expo start              # scan the QR with Expo Go on an Android phone
 * Quick preview in a browser: `npx expo start --web` (add `http://localhost:8081` to `CORS_ORIGINS` in `backend/.env`).
 
 Screens: Sign in, Home, New sale (size/colour picker with live stock), Receipt (QR stamp, share), Stock (per-location, request transfer),
-Receipts, Assistant (Phase 2 placeholder), Notifications, and a Retailer account view when a retailer signs in.
+Receipts, Assistant (Phase 2 placeholder on mobile; the web app has the working chat panel), Notifications, and a Retailer account view when a retailer signs in.
 
 ## What works now
 
@@ -100,10 +101,16 @@ transfers, over-payment races, declined wallet payments and idempotent retries, 
 retailer returns that reduce the balance, return permissions, suppliers, dispatch steps, ETAs, late trucks and dispatch permissions, and the database rejecting bad writes made outside the app.
 (Jest's sandbox breaks the MongoDB driver's handshake, so the suite uses `node --test` with a tiny Jest-style `expect` helper.)
 
-## Not built yet (Phase 2, per the Architecture Document)
+## 5. AI service (forecasts and assistant)
 
-FastAPI chatbot and nightly trend job, live GPS tracking, PDF/CSV export, FCM push (needs an Expo development build),
-real JazzCash/Easypaisa sandbox, Swagger docs, CI workflow.
+See [`ai-service/README.md`](ai-service/README.md) for the full setup, including installing Ollama and Qwen.
+Short version: train the model (`cd ml && python train.py`), start `uvicorn app.main:app --port 8001` in `ai-service/`,
+and set `AI_SERVICE_URL` and the same `AI_SHARED_SECRET` in `backend/.env` and `ai-service/.env`.
+Without it the web app still works: the Ask button replies that the assistant is offline and Insights says forecasts are offline.
+
+## Not built yet
+
+Live GPS tracking, PDF/CSV export, FCM push (needs an Expo development build), real JazzCash/Easypaisa sandbox, Swagger docs, assistant on mobile.
 
 ## Layout
 
@@ -115,9 +122,11 @@ backend/src/
   utils/         money, hmac, transaction, pagination, ApiError
   integrations/  payment/ (PaymentProvider, mockProvider), aiGateway.js
   jobs/          hourly low-stock scan
-  modules/       auth, catalog, inventory, parties, sales, payments, receipts, notifications, audit, dashboard, account, chat
+  modules/       auth, catalog, inventory, parties, sales, payments, receipts, notifications, audit, dashboard, account, chat, insights
 backend/seed/    synthetic clothing data
 backend/tests/   node:test suites
 web/src/         api, auth, components, pages
+ml/              random forest training (train.py, stocksense_ml/)
+ai-service/app/  FastAPI: forecaster.py, assistant/ (templates, intent, llm, grounding), db.py (read-only), security.py
 mobile/src/      api, auth, components, navigation, screens
 ```

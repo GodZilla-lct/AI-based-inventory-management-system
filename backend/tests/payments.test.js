@@ -107,3 +107,53 @@ describe('Partial payments and credit', () => {
     expect((await StockLevel.findOne({ variantId: ctx.v1._id, locationId: ctx.shop._id })).quantity).toBe(2);
   });
 });
+
+describe('Payment idempotency keys (bug 1)', () => {
+  const newOrder = async (qty = 1) => {
+    await setStock(ctx.v1, ctx.wh, 50);
+    const order = await request(ctx.app).post('/api/v1/sales/retailer-orders').set('Authorization', `Bearer ${admin}`)
+      .send({ retailerId: String(ctx.retailer._id), items: [{ variantId: String(ctx.v1._id), quantity: qty }] });
+    expect(order.status).toBe(201);
+    return order.body.data._id;
+  };
+  const pay = (id, body) => request(ctx.app).post(`/api/v1/sales/${id}/payments`).set('Authorization', `Bearer ${admin}`).send(body);
+
+  test('two equal instalments with fresh keys are both saved', async () => {
+    const id = await newOrder(1); // 600000 wholesale
+    expect((await pay(id, { method: 'cash', amount: 200000, idempotencyKey: 'instalment-a' })).status).toBe(201);
+    expect((await pay(id, { method: 'cash', amount: 200000, idempotencyKey: 'instalment-b' })).status).toBe(201);
+    expect(await Payment.countDocuments({ saleId: id, status: 'completed' })).toBe(2);
+    expect((await Sale.findById(id)).amountPaid).toBe(400000);
+  });
+
+  test('a replayed key returns the same payment; reusing it for a different payment is refused', async () => {
+    const id = await newOrder(1);
+    const first = await pay(id, { method: 'cash', amount: 100000, idempotencyKey: 'replay-key' });
+    expect(first.status).toBe(201);
+    const replay = await pay(id, { method: 'cash', amount: 100000, idempotencyKey: 'replay-key' });
+    expect(String(replay.body.data.payment._id)).toBe(String(first.body.data.payment._id));
+    const otherAmount = await pay(id, { method: 'cash', amount: 150000, idempotencyKey: 'replay-key' });
+    expect(otherAmount.status).toBe(409);
+    expect(otherAmount.body.error.code).toBe('IDEMPOTENCY_KEY_REUSED');
+    const otherSale = await newOrder(1);
+    const crossSale = await pay(otherSale, { method: 'cash', amount: 100000, idempotencyKey: 'replay-key' });
+    expect(crossSale.status).toBe(409);
+    expect((await Sale.findById(otherSale)).amountPaid).toBe(0);
+    expect(await Payment.countDocuments({ saleId: id })).toBe(1);
+  });
+
+  test('retrying a declined wallet payment is not reported as success', async () => {
+    const id = await newOrder(1);
+    const body = { method: 'digital', wallet: 'jazzcash', amount: 100000, reference: 'FAIL', idempotencyKey: 'declined-key' };
+    const r1 = await pay(id, body);
+    expect(r1.status).toBe(402);
+    const r2 = await pay(id, body);
+    expect(r2.status).toBe(402);
+    const ok = await pay(id, { ...body, reference: undefined });
+    expect(ok.status).toBe(201);
+    expect(ok.body.data.payment.status).toBe('completed');
+    const sale = await Sale.findById(id);
+    expect(sale.amountPaid).toBe(100000);
+    expect(await Payment.countDocuments({ saleId: id, status: 'failed' })).toBe(2);
+  });
+});

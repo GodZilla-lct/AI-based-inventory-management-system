@@ -100,7 +100,10 @@ async function recordFailed({ sale, user, method, amount, provider, providerRef,
   await runInTransaction(async (session) => {
     await Payment.create([{
       saleId: sale._id, saleNumber: sale.number, retailerId: sale.retailerId, locationId: sale.locationId, method, provider, amount,
-      status: 'failed', idempotencyKey, providerRef, statusHistory: [{ status: 'failed', at: new Date(), by: user._id, note: message }], recordedBy: user._id,
+      // A declined attempt must not hold the key: the cashier's retry is a new attempt, not a replay of a failure.
+      // The provider ref goes in the note, not the unique providerRef field, so a retried attempt can be declined again.
+      status: 'failed', idempotencyKey: `${idempotencyKey}:failed:${crypto.randomUUID()}`,
+      statusHistory: [{ status: 'failed', at: new Date(), by: user._id, note: providerRef ? `${message} (provider ref ${providerRef})` : message }], recordedBy: user._id,
     }], { session });
     await audit.record(user, { action: 'payment.failed', entity: 'payments', recordRef: `${sale.number} · ${pkr(amount)}`, summary: message }, session);
   });
@@ -116,7 +119,15 @@ function assertSaleAccess(user, sale) {
 async function record(user, saleId, { method, amount, wallet, reference, tendered, idempotencyKey }) {
   const key = idempotencyKey || crypto.randomUUID();
   const dup = await findByKey(key);
-  if (dup) return dup;
+  if (dup) {
+    // A key only replays the SAME request. Reusing it for another sale, amount or method is a client bug,
+    // and silently answering "recorded" would hide a payment that was never saved.
+    const p = dup.payment;
+    if (String(p.saleId) !== String(saleId) || p.amount !== amount || p.method !== method) {
+      throw ApiError.conflict('IDEMPOTENCY_KEY_REUSED', 'This payment key was already used for a different payment. Refresh and try again.');
+    }
+    return dup;
+  }
   const sale = await Sale.findById(saleId).lean();
   if (!sale) throw ApiError.notFound('Sale');
   assertSaleAccess(user, sale);

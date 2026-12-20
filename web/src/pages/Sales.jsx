@@ -169,9 +169,15 @@ function RecordPayment({ sale, onDone }) {
   const [method, setMethod] = useState('cash');
   const [amount, setAmount] = useState(String(Math.round(max / 100)));
   const [reference, setReference] = useState('');
-  const [key] = useState(newKey);
+  // One key per payment attempt: a double-click or network retry reuses it, but a new instalment
+  // (after success) or a retry after a declined payment gets a fresh key.
+  const [key, setKey] = useState(newKey);
   const paisa = toPaisa(amount || 0);
-  const m = useMutation({ mutationFn: () => post(`/sales/${sale._id}/payments`, { method, amount: paisa, reference: reference || undefined, wallet: method === 'digital' ? 'jazzcash' : undefined, idempotencyKey: `${key}-${paisa}-${method}` }), onSuccess: onDone });
+  const m = useMutation({
+    mutationFn: () => post(`/sales/${sale._id}/payments`, { method, amount: paisa, reference: reference || undefined, wallet: method === 'digital' ? 'jazzcash' : undefined, idempotencyKey: `${key}-${paisa}-${method}` }),
+    onSuccess: (...args) => { setKey(newKey()); onDone(...args); },
+    onError: (e) => { if (e?.response?.data?.error?.code === 'PAYMENT_FAILED') setKey(newKey()); },
+  });
   const err = paisa > max ? `Max ${rs(max)}.` : '';
   return (
     <form className="inset" onSubmit={(e) => { e.preventDefault(); if (!err && paisa > 0) m.mutate(); }}>

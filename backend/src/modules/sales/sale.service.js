@@ -17,6 +17,7 @@ const payments = require('../payments/payment.service');
 const audit = require('../audit/audit.service');
 const notifications = require('../notifications/notification.service');
 const { verifyCode } = require('../receipts/receipt.service');
+const dispatch = require('../dispatch/dispatch.service');
 
 const pkr = (p) => `PKR ${(p / 100).toLocaleString('en-PK')}`;
 
@@ -146,6 +147,7 @@ async function createRetailerOrder(user, { retailerId, locationId, items, discou
         createdBy: user._id, idempotencyKey: key,
       }], { session });
       await deductStock(session, sale, lines, user);
+      await dispatch.createForOrder(session, { sale, retailer, location, user });
       await Retailer.updateOne({ _id: retailerId }, { $inc: { balance: t.total } }, { session });
       await audit.record(user, { action: 'order.create', entity: 'sales', recordId: sale._id, recordRef: `${number} · ${retailer.name} · ${pkr(t.total)}`, summary: `${t.itemCount} pcs${willOwe > retailer.creditLimit ? ' · over credit limit (override)' : ''}` }, session);
       if (charge) {
@@ -191,19 +193,18 @@ async function cancel(user, saleId, { reason }) {
     if (sale.retailerId && sale.balanceDue > 0) await Retailer.updateOne({ _id: sale.retailerId }, { $inc: { balance: -sale.balanceDue } }, { session });
     await Sale.updateOne({ _id: saleId }, { $set: { balanceDue: 0 } }, { session });
     await payments.refreshPaymentStatus(session, saleId);
+    if (sale.channel === 'retailer') await dispatch.onOrderCancelled(session, saleId, user, reason);
     await audit.record(user, { action: 'sale.cancel', entity: 'sales', recordId: sale._id, recordRef: `${sale.number} · ${pkr(sale.total)}`, summary: reason }, session);
   });
   return detail(user, saleId);
 }
 
+/** Older endpoint, kept for the mobile app: moves the order's delivery record (which keeps dispatchStatus in step). */
 async function setDispatchStatus(user, saleId, status) {
   const s0 = await Sale.findById(saleId).lean();
   if (!s0 || s0.channel !== 'retailer') throw ApiError.notFound('Order');
-  return runInTransaction(async (session) => {
-    const s = await Sale.findByIdAndUpdate(saleId, { $set: { dispatchStatus: status } }, { returnDocument: 'after', session });
-    await audit.record(user, { action: 'order.dispatch_status', entity: 'sales', recordId: s._id, recordRef: s.number, before: { dispatchStatus: s0.dispatchStatus }, after: { dispatchStatus: status } }, session);
-    return s;
-  });
+  await dispatch.setStatusForSale(user, saleId, status);
+  return Sale.findById(saleId).lean();
 }
 
 function scopeFilter(user) {

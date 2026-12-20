@@ -15,7 +15,7 @@ module.exports = {
     payment: z.object({ method: z.enum(['cash', 'bank_transfer', 'digital', 'cod']), amount: paisa.refine((n) => n > 0, 'must be more than 0'), wallet: z.enum(['jazzcash', 'easypaisa']).optional(), reference: z.string().trim().max(60).optional() }).optional(),
   }),
   cancel: z.object({ reason: z.string().trim().min(3, 'give a reason').max(200) }),
-  dispatch: z.object({ status: z.enum(['confirmed', 'packed', 'dispatched', 'delivered', 'returned']) }),
+  dispatch: z.object({ status: z.enum(['packed', 'dispatched', 'delivered', 'returned']) }),
   payment: z.object({
     method: z.enum(['cash', 'bank_transfer', 'digital', 'cod']), amount: paisa.refine((n) => n > 0, 'must be more than 0'),
     tendered: paisa.optional(), wallet: z.enum(['jazzcash', 'easypaisa']).optional(), reference: z.string().trim().max(60).optional(), idempotencyKey: key,

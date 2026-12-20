@@ -26,8 +26,26 @@ async function setup({ log = () => {} } = {}) {
     await Model.syncIndexes();
     log(`ok  ${name.padEnd(20)} ${validator ? 'validator' : '         '}  ${(await Model.collection.indexes()).length} indexes`);
   }
+  await migrateRoles(log);
   const missing = Object.keys(validators).filter((n) => !Object.values(models).some((m) => m.collection.collectionName === n));
   if (missing.length) throw new Error(`validators for unknown collections: ${missing.join(', ')}`);
+}
+
+/**
+ * Roles are data, so a database seeded before a release lacks that release's roles and permissions.
+ * Adds any missing default role, and gives existing default roles the permissions added since (never removes any).
+ * Skipped on an empty database: the seed and the tests insert the roles themselves.
+ */
+const ADDED_PERMISSIONS = { admin: ['dispatch:read', 'dispatch:manage'], inventory_manager: ['dispatch:read', 'dispatch:manage'] };
+async function migrateRoles(log) {
+  const roles = mongoose.connection.db.collection('roles');
+  if (!(await roles.estimatedDocumentCount())) return;
+  const { DEFAULT_ROLES } = require('../config/permissions');
+  for (const r of DEFAULT_ROLES) {
+    const res = await roles.updateOne({ key: r.key }, { $setOnInsert: { ...r, isSystem: true, createdAt: new Date(), updatedAt: new Date() } }, { upsert: true });
+    if (res.upsertedCount) log(`ok  role ${r.key} added`);
+  }
+  for (const [key, perms] of Object.entries(ADDED_PERMISSIONS)) await roles.updateOne({ key }, { $addToSet: { permissions: { $each: perms } } });
 }
 
 /** Lists documents already in the database that break a validator (collMod does not re-check old data). */

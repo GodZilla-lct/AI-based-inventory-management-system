@@ -33,6 +33,7 @@ async function setup() {
   await User.insertMany([
     mk('admin@t.test', 'admin'), mk('inv@t.test', 'inventory_manager'), mk('sales@t.test', 'salesperson', { locationIds: [shop._id] }),
     mk('mgr@t.test', 'shop_manager', { locationIds: [shop._id] }), mk('ret@t.test', 'retailer', { retailerId: retailer._id }), mk('lock@t.test', 'salesperson', { locationIds: [shop._id] }),
+    mk('dispatch@t.test', 'dispatcher'),
   ]);
   const product = await Product.create({ name: 'Denim Jacket', code: 'DJ-CL', gender: 'men', status: 'active' });
   const [v1, v2] = await Variant.insertMany([

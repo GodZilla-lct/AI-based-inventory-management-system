@@ -27,6 +27,8 @@ const PERMISSIONS = {
   'payment:record': 'Record payments',
   'payment:confirm': 'Confirm or fail pending payments (COD, bank)',
   'payment:refund': 'Refund payments',
+  'dispatch:read': 'View deliveries, drivers, routes and the live map',
+  'dispatch:manage': 'Assign drivers and vehicles and move deliveries through their steps',
   'receipt:read': 'View and verify receipts',
   'dashboard:read': 'View dashboard and reports',
   'audit:read': 'View the audit log',
@@ -42,6 +44,7 @@ const DEFAULT_ROLES = [
     key: 'inventory_manager', name: 'Inventory manager', dataScope: 'all',
     permissions: ['product:read', 'product:write', 'product:view_cost', 'location:read', 'stock:read', 'stock:adjust',
       'stock:receive', 'transfer:request', 'transfer:approve', 'retailer:read', 'supplier:read', 'supplier:write', 'sale:read', 'receipt:read',
+      'dispatch:read', 'dispatch:manage',
       'dashboard:read', 'chat:use'],
   },
   {
@@ -54,6 +57,11 @@ const DEFAULT_ROLES = [
     key: 'salesperson', name: 'Salesperson', dataScope: 'assigned_locations',
     permissions: ['product:read', 'location:read', 'stock:read', 'sale:read', 'sale:create', 'payment:read',
       'payment:record', 'receipt:read', 'dashboard:read', 'chat:use'],
+  },
+  {
+    // Warehouse dispatch staff: run deliveries and see the map, nothing about money or stock edits.
+    key: 'dispatcher', name: 'Dispatch staff', dataScope: 'all',
+    permissions: ['dispatch:read', 'dispatch:manage', 'location:read', 'retailer:read', 'product:read', 'chat:use'],
   },
   {
     key: 'retailer', name: 'Retailer', dataScope: 'own_retailer',

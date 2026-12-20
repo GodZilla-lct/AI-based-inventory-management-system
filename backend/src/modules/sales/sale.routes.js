@@ -21,7 +21,7 @@ router.post('/sales/retailer-orders', requirePermission('order:create'), validat
   ok(res, r, r.duplicate ? 200 : 201);
 });
 router.post('/sales/:id/cancel', requirePermission('sale:cancel'), validate(v.cancel), async (req, res) => ok(res, await svc.cancel(req.user, req.params.id, req.body)));
-router.patch('/sales/:id/dispatch', requirePermission('order:create'), validate(v.dispatch), async (req, res) => ok(res, await svc.setDispatchStatus(req.user, req.params.id, req.body.status)));
+router.patch('/sales/:id/dispatch', requirePermission('dispatch:manage'), validate(v.dispatch), async (req, res) => ok(res, await svc.setDispatchStatus(req.user, req.params.id, req.body.status)));
 
 router.post('/sales/:id/returns', requirePermission('sale:return'), validate(v.saleReturn), async (req, res) => {
   const r = await returns.processReturn(req.user, req.params.id, req.body);

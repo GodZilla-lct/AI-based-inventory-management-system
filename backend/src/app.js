@@ -33,6 +33,7 @@ function createApp() {
   api.use('/retailers', require('./modules/parties/retailer.routes'));
   api.use('/suppliers', require('./modules/parties/supplier.routes'));
   api.use('/', require('./modules/sales/sale.routes')); // /sales, /payments
+  api.use('/dispatches', require('./modules/dispatch/dispatch.routes'));
   api.use('/receipts', receiptRouter);
   api.use('/notifications', require('./modules/notifications/notification.routes'));
   api.use('/dashboard', require('./modules/dashboard/dashboard.routes'));

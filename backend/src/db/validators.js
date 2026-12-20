@@ -133,5 +133,21 @@ module.exports = {
     },
   },
 
+  // A truck can only be on the road with a driver, a vehicle and an ETA, and a delivered run has its times.
+  dispatches: {
+    $jsonSchema: {
+      bsonType: 'object', required: ['number', 'saleId', 'retailerId', 'originLocationId', 'status'],
+      properties: {
+        number: { bsonType: 'string', pattern: '^DSP-[0-9]{4,}$' }, saleId: oid, retailerId: oid, originLocationId: oid,
+        status: { enum: ['confirmed', 'packed', 'dispatched', 'delivered', 'returned'] }, deliveryMinutes: nonNegInt,
+      },
+    },
+    $or: [
+      { status: { $in: ['confirmed', 'packed', 'returned'] } },
+      { status: 'dispatched', 'driver.name': { $type: 'string' }, 'vehicle.plate': { $type: 'string' }, dispatchedAt: { $type: 'date' }, eta: { $type: 'date' } },
+      { status: 'delivered', dispatchedAt: { $type: 'date' }, deliveredAt: { $type: 'date' } },
+    ],
+  },
+
   audit_logs: { $jsonSchema: { bsonType: 'object', required: ['action', 'entity', 'createdAt'] } },
 };

@@ -28,6 +28,8 @@ const Payment = require('../src/modules/payments/payment.model');
 const Receipt = require('../src/modules/receipts/receipt.model');
 const AuditLog = require('../src/modules/audit/auditLog.model');
 const Notification = require('../src/modules/notifications/notification.model');
+const Dispatch = require('../src/modules/dispatch/dispatch.model');
+const { planRoute } = require('../src/modules/dispatch/geo');
 
 const DEMO_PASSWORD = 'Password@123';
 const DAYS = 120;
@@ -121,8 +123,9 @@ async function main() {
     u('Sana Iqbal', 'gujrat.manager@stocksense.test', 'shop_manager', { locationIds: [gujrat._id] }),
     u('Ali Hassan', 'gujrat.sales@stocksense.test', 'salesperson', { locationIds: [gujrat._id] }),
     u('Al-Noor Garments', 'alnoor@retailer.test', 'retailer', { retailerId: retailers[0]._id }),
+    u('Kashif Mehmood', 'dispatch@stocksense.test', 'dispatcher'),
   ]);
-  const [admin, invMgr, glbMgr, glbSales, grtMgr, grtSales, alnoorUser] = users;
+  const [admin, invMgr, glbMgr, glbSales, grtMgr, grtSales, alnoorUser, dispatcher] = users;
   await Retailer.updateOne({ _id: retailers[0]._id }, { $set: { userId: alnoorUser._id } });
   const shopStaff = { [gulberg._id]: [glbSales, glbSales, glbSales, glbMgr], [gujrat._id]: [grtSales, grtSales, grtSales, grtMgr] };
 
@@ -331,6 +334,45 @@ async function main() {
     audit(admin, 'sale.cancel', 'sales', refundable._id, refundable.number, refundable.cancelReason, at);
   }
 
+  // ---------- deliveries: one dispatch run per retailer order, with crew, lane, ETA and history ----------
+  const CREW = [['Imran Khan', '0300-4512398', 'LEA-4521', 'Shehzore'], ['Naveed Akhtar', '0321-7789012', 'LES-1187', 'Hino 300'], ['Zahid Hussain', '0333-2290456', 'LHR-9034', 'Shehzore'],
+    ['Waqas Ali', '0345-6612780', 'LEB-3310', 'Isuzu NPR'], ['Shakeel Ahmed', '0301-8843215', 'LEC-7719', 'Hino 300']];
+  const dispatches = [];
+  const H = 3600e3;
+  const orders = sales.filter((x) => x.channel === 'retailer').sort((a, b) => a.createdAt - b.createdAt);
+  // The newest open orders make a live board: one just placed, one packed, three trucks on the road
+  const live = orders.filter((x) => x.status === 'completed').slice(-5).reverse();
+  live.forEach((x, i) => { x.dispatchStatus = i === 0 ? 'confirmed' : i === 1 ? 'packed' : 'dispatched'; });
+  for (const sale of orders) {
+    const r = retailers.find((x) => String(x._id) === String(sale.retailerId));
+    const route = planRoute(wh.city, r.city);
+    const at = sale.createdAt.getTime();
+    const [dName, dPhone, plate, vType] = pick(CREW);
+    const by = { byId: dispatcher._id, byName: dispatcher.name };
+    const d = { _id: id(), number: `DSP-${String(dispatches.length + 1).padStart(4, '0')}`, saleId: sale._id, saleNumber: sale.number, retailerId: r._id, retailerName: r.name,
+      originLocationId: wh._id, originName: wh.name, itemCount: sale.itemCount, status: 'confirmed', route, createdBy: admin._id,
+      history: [{ status: 'confirmed', at: new Date(at), byId: admin._id, byName: admin.name, note: 'Order placed' }], createdAt: new Date(at), updatedAt: new Date(at) };
+    const final = sale.status === 'cancelled' ? 'delivered' : sale.dispatchStatus;
+    const step = ['confirmed', 'packed', 'dispatched', 'delivered'].indexOf(final);
+    if (step >= 1) { d.packedAt = new Date(Math.min(NOW - H, at + ri(3, 8) * H)); d.history.push({ status: 'packed', at: d.packedAt, ...by }); }
+    if (step >= 2) {
+      d.driver = { name: dName, phone: dPhone }; d.vehicle = { plate, type: vType };
+      // Trucks still out are somewhere along the lane right now; older ones left the morning after packing
+      d.dispatchedAt = final === 'dispatched' ? new Date(NOW - rand() * route.durationMin * 60e3 * 0.9) : new Date(d.packedAt.getTime() + ri(10, 18) * H);
+      d.eta = new Date(d.dispatchedAt.getTime() + route.durationMin * 60e3);
+      d.history.push({ status: 'dispatched', at: d.dispatchedAt, ...by, note: `${dName} · ${plate}` });
+    }
+    if (step >= 3) {
+      d.deliveredAt = new Date(d.dispatchedAt.getTime() + route.durationMin * 60e3 * weighted([0.85, 0.95, 1.05, 1.3], [30, 40, 20, 10]));
+      d.deliveryMinutes = Math.round((d.deliveredAt - d.dispatchedAt) / 60e3); d.onTime = d.deliveredAt <= d.eta;
+      d.history.push({ status: 'delivered', at: d.deliveredAt, ...by, note: d.onTime ? undefined : 'Held up on the motorway' });
+    }
+    if (sale.status === 'cancelled') { d.returnedAt = sale.cancelledAt; d.history.push({ status: 'returned', at: sale.cancelledAt, byId: admin._id, byName: admin.name, note: `Order cancelled: ${sale.cancelReason}` }); }
+    d.status = d.history[d.history.length - 1].status;
+    d.updatedAt = d.history[d.history.length - 1].at;
+    dispatches.push(d);
+  }
+
   // ---------- final stock shaping: a realistic handful of low / out-of-stock items ----------
   const finalAt = NOW - 26 * 3600e3;
   const pairs = [];
@@ -392,6 +434,7 @@ async function main() {
   await chunk(Payment, payments);
   await chunk(Receipt, receipts);
   await chunk(StockTransfer, transfers);
+  await chunk(Dispatch, dispatches);
   await chunk(AuditLog, audits.sort((a, b) => a.createdAt - b.createdAt));
 
   // Retailer balances = sum of open balances
@@ -402,7 +445,7 @@ async function main() {
 
   await Counter.insertMany([
     { _id: 'sale', seq: saleSeq }, { _id: 'retailer_order', seq: roSeq }, { _id: 'receipt', seq: rSeq },
-    { _id: 'credit_note', seq: cnSeq }, { _id: 'transfer', seq: trSeq }, { _id: 'supplier', seq: 5 },
+    { _id: 'credit_note', seq: cnSeq }, { _id: 'transfer', seq: trSeq }, { _id: 'supplier', seq: 5 }, { _id: 'dispatch', seq: dispatches.length },
   ]);
 
   // Alerts from the current stock
@@ -412,6 +455,7 @@ async function main() {
 
   console.log(`  ${products.length + 1} products, ${variants.length + 3} variants, 3 locations`);
   console.log(`  ${sales.filter((s) => s.channel === 'shop').length} shop sales, ${roSeq} retailer orders, ${payments.length} payments, ${receipts.length} receipts`);
+  console.log(`  ${dispatches.length} deliveries (${dispatches.filter((x) => x.status === 'dispatched').length} on the road now)`);
   console.log(`  ${movements.length} stock movements, ${transfers.length} transfers, ${audits.length} audit entries`);
   console.log('\nDemo logins (password for all: ' + DEMO_PASSWORD + ')');
   for (const x of users) console.log(`  ${x.roleKey.padEnd(18)} ${x.email}`);

@@ -8,15 +8,17 @@ const Sale = require('../sales/sale.model');
 const Payment = require('../payments/payment.model');
 const Receipt = require('../receipts/receipt.model');
 const { verifyCode } = require('../receipts/receipt.service');
+const dispatch = require('../dispatch/dispatch.service');
 
 router.get('/', requirePermission('account:own'), async (req, res) => {
   if (!req.user.retailerId) throw ApiError.forbidden('This login is not linked to a retailer.');
   const retailerId = req.user.retailerId;
-  const [retailer, orders, payments, receipts] = await Promise.all([
+  const [retailer, orders, payments, receipts, deliveries] = await Promise.all([
     Retailer.findById(retailerId).lean(),
     Sale.find({ retailerId }).sort({ createdAt: -1 }).limit(50).select('-lineItems.unitCost').lean(),
     Payment.find({ retailerId, status: { $in: ['completed', 'pending', 'refunded'] } }).sort({ createdAt: -1 }).limit(50).lean(),
     Receipt.find({ retailerId }).sort({ issuedAt: -1 }).limit(50).lean(),
+    dispatch.historyForRetailer(retailerId),
   ]);
   const open = orders.filter((o) => o.status === 'completed' && o.balanceDue > 0).sort((a, b) => a.dueDate - b.dueDate);
   ok(res, {
@@ -25,6 +27,7 @@ router.get('/', requirePermission('account:own'), async (req, res) => {
     orders: orders.map((o) => ({ _id: o._id, number: o.number, total: o.total, amountPaid: o.amountPaid, balanceDue: o.balanceDue, itemCount: o.itemCount, paymentStatus: o.paymentStatus, dispatchStatus: o.dispatchStatus, status: o.status, createdAt: o.createdAt, lineItems: o.lineItems })),
     payments: payments.map((p) => ({ _id: p._id, saleNumber: p.saleNumber, method: p.method, amount: p.amount, status: p.status, createdAt: p.createdAt, receiptNumber: receipts.find((r) => String(r.paymentId) === String(p._id) && r.type === 'receipt')?.number })),
     receipts: receipts.map((r) => ({ ...r, verifyCode: verifyCode(r.signature), signature: undefined })),
+    deliveries,
   });
 });
 

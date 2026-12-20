@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { errorMessage } from '../api/client';
 import { Logo } from '../components/icons';
@@ -55,13 +55,13 @@ export default function Login() {
         <h2 style={{ fontSize: 24 }}>Sign in</h2>
         <div className="field">
           <label htmlFor="email">Work email</label>
-          <input id="email" className="input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} aria-invalid={Boolean(error)} />
+          <input id="email" className="input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} aria-invalid={Boolean(error)} aria-describedby={error ? 'login-error' : undefined} required />
         </div>
         <div className="field">
           <label htmlFor="password">Password</label>
-          <input id="password" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} aria-invalid={Boolean(error)} />
+          <input id="password" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} aria-invalid={Boolean(error)} aria-describedby={error ? 'login-error' : undefined} required />
         </div>
-        {error && <div className="banner error" role="alert">{error}</div>}
+        {error && <div className="banner error" role="alert" id="login-error">{error}</div>}
         <button className="btn accent" type="submit" disabled={busy} style={{ height: 48, fontSize: 15 }}>{busy ? 'Signing in…' : 'Sign in'}</button>
         <p className="small muted" style={{ margin: 0 }}>Forgot your password? Ask your admin to reset it.</p>
         <div className="demo" style={{ marginTop: 24 }}>
@@ -70,6 +70,10 @@ export default function Login() {
             <button key={e} type="button" onClick={() => { setEmail(e); setPassword('Password@123'); }}>{r}<span>{e}</span></button>
           ))}
         </div>
+        <nav className="legal-links" aria-label="Legal" style={{ marginTop: 'auto', paddingTop: 16 }}>
+          <Link to="/privacy">Privacy policy</Link><Link to="/terms">Terms of use</Link>
+          <span className="muted">For staff and retailers of the business only.</span>
+        </nav>
       </form>
     </div>
   );

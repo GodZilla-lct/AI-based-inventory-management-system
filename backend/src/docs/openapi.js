@@ -79,6 +79,7 @@ function routes() {
     ['get', '/receipts', 'Receipts', 'List receipts and credit notes', 'receipt:read'],
     ['get', '/receipts/{id}', 'Receipts', 'One receipt', 'receipt:read'],
     ['get', '/receipts/verify/{number}', 'Receipts', 'Public check of a receipt\'s HMAC stamp (the QR code links here)', null, null, { public: true }],
+    ['get', '/legal/retention', 'Legal', 'How many days audit rows, sign-in rows, AI chat history and sign-in sessions are kept', null, null, { public: true }],
 
     ['get', '/dispatches', 'Dispatch', 'Dispatch board', 'dispatch:read'],
     ['get', '/dispatches/lanes', 'Dispatch', 'Routes for the live map', 'dispatch:read'],

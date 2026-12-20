@@ -1,9 +1,22 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { DeliveryFacts } from './dispatchUi';
 import { dt } from '../format';
 
-// Three.js is loaded only when a tracker is on screen, so other pages stay light.
+// Three.js (about 140 kB gzipped) is downloaded only when a tracker comes near the screen, so pages
+// with a tracker further down, and every other page, stay light.
 const DispatchTruck3D = lazy(() => import('./DispatchTruck3D'));
+
+function useNearScreen(margin = '200px') {
+  const ref = useRef(null);
+  const [near, setNear] = useState(typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    if (near || !ref.current) return undefined;
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setNear(true); io.disconnect(); } }, { rootMargin: margin });
+    io.observe(ref.current);
+    return () => io.disconnect();
+  }, [near, margin]);
+  return [ref, near];
+}
 
 const STEPS = [['confirmed', 'Order placed'], ['packed', 'Packed'], ['dispatched', 'On route'], ['delivered', 'Delivered']];
 const CAPTION = {
@@ -25,6 +38,7 @@ const STAMP = { confirmed: 'createdAt', packed: 'packedAt', dispatched: 'dispatc
  */
 export default function DispatchTracker({ status: orderStatus, dispatch, items = 18, to = 'the retailer', height = 220, showPhone = true }) {
   const status = dispatch?.status || orderStatus;
+  const [spot, near] = useNearScreen();
   if (!CAPTION[status]) return null;
   const n = palletCount(dispatch?.itemCount ?? items);
   const step = STEPS.findIndex(([s]) => s === status);
@@ -37,9 +51,11 @@ export default function DispatchTracker({ status: orderStatus, dispatch, items =
   };
   return (
     <div className="tracker">
-      <Suspense fallback={<div className="truck3d" style={{ height }} />}>
-        <DispatchTruck3D status={status} count={n} to={to} height={height} label={`Delivery truck: ${caption}`} />
-      </Suspense>
+      {near ? (
+        <Suspense fallback={<div className="truck3d" style={{ height }} />}>
+          <DispatchTruck3D status={status} count={n} to={to} height={height} label={`Delivery truck: ${caption}`} />
+        </Suspense>
+      ) : <div ref={spot} className="truck3d" style={{ height }} role="img" aria-label={`Delivery truck: ${caption}`} />}
       {status === 'returned' ? <div className="small ink2"><span className="mono" aria-hidden="true">↺</span> {caption}</div> : (
         <ol className="tl" aria-label="Order progress">
           {STEPS.map(([s, l], i) => <li key={s} className={`${i <= step ? 'done' : ''}${i === step ? ' now' : ''}`} aria-current={i === step ? 'step' : undefined}><i className="dot" aria-hidden="true" /><span>{l}</span>{when(s) && <span className="small muted tabular">{when(s)}</span>}</li>)}

@@ -97,4 +97,9 @@ describe('retention', () => {
     const m = new ChatMessage({ sessionId: new mongoose.Types.ObjectId(), userId: new mongoose.Types.ObjectId(), role: 'user' });
     expect(Math.round((m.expiresAt - Date.now()) / DAY)).toBe(retention.chatDays);
   });
+  test('the retention periods are published for the Privacy policy page', async () => {
+    const res = await request(ctx.app).get('/api/v1/legal/retention');
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ ...retention, sessionDays: 7 });
+  });
 });

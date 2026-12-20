@@ -70,7 +70,7 @@ function SalesList({ channel, onToast }) {
               <thead><tr><th scope="col">{channel === 'shop' ? 'Sale' : 'Order'}</th><th scope="col">{channel === 'shop' ? 'Shop' : 'Retailer'}</th><th scope="col" className="num">Total</th>{channel === 'retailer' && <th scope="col" className="num">Balance</th>}<th scope="col">Payment</th>{channel === 'retailer' ? <th scope="col">Dispatch</th> : <th scope="col">By</th>}</tr></thead>
               <tbody>{list.data.data.map((s) => (
                 <tr key={s._id} className={`clickable ${sel === s._id ? 'selected' : ''}`} onClick={() => select(s._id)}>
-                  <th scope="row"><button type="button" style={{ all: 'unset', cursor: 'pointer' }} onClick={() => select(s._id)}><div className="strong">{s.number}</div><div className="sku">{dt(s.createdAt)}</div></button></th>
+                  <th scope="row"><button type="button" className="row-btn" onClick={() => select(s._id)}><div className="strong">{s.number}</div><div className="sku">{dt(s.createdAt)}</div></button></th>
                   <td>{channel === 'shop' ? s.location : `${s.retailer?.name}, ${s.retailer?.city}`}</td>
                   <td className="num">{rs(s.total)}</td>
                   {channel === 'retailer' && <td className="num strong">{rs(s.balanceDue)}</td>}

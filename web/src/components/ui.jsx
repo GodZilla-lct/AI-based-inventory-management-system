@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { cloneElement, isValidElement, useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import { IconLeft, IconRight, IconX } from './icons';
 
@@ -58,11 +58,21 @@ export function Pager({ meta, page, setPage }) {
   );
 }
 
+/** Tabs with the keyboard pattern screen-reader users expect: Tab reaches the selected tab, arrows (and Home/End) move. */
 export function Tabs({ tabs, value, onChange, label }) {
+  const onKeyDown = (e) => {
+    const i = tabs.findIndex((t) => t.value === value);
+    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    const next = tabs[(to + tabs.length) % tabs.length];
+    onChange(next.value);
+    e.currentTarget.querySelector(`[data-tab="${next.value}"]`)?.focus();
+  };
   return (
-    <div className="seg" role="tablist" aria-label={label}>
+    <div className="seg" role="tablist" aria-label={label} onKeyDown={onKeyDown}>
       {tabs.map((t) => (
-        <button key={t.value} type="button" role="tab" aria-selected={value === t.value} onClick={() => onChange(t.value)}>
+        <button key={t.value} type="button" role="tab" data-tab={t.value} aria-selected={value === t.value} tabIndex={value === t.value ? 0 : -1} onClick={() => onChange(t.value)}>
           {t.label}{t.count ? <span className="badge b-accent mono" style={{ padding: '0 8px' }}>{t.count}</span> : null}
         </button>
       ))}
@@ -71,11 +81,16 @@ export function Tabs({ tabs, value, onChange, label }) {
 }
 
 export function Field({ label, hint, error, children, id }) {
+  // The hint or error is linked to the input (aria-describedby), so a screen reader reads it with the label.
+  const noteId = id && (error || hint) ? `${id}-note` : undefined;
+  const child = noteId && isValidElement(children) && !children.props['aria-describedby']
+    ? cloneElement(children, { 'aria-describedby': noteId, ...(error ? { 'aria-invalid': true } : {}) })
+    : children;
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      {children}
-      {error ? <div className="err" role="alert">{error}</div> : hint ? <div className="hint">{hint}</div> : null}
+      {child}
+      {error ? <div className="err" role="alert" id={noteId}>{error}</div> : hint ? <div className="hint" id={noteId}>{hint}</div> : null}
     </div>
   );
 }
@@ -86,7 +101,15 @@ export function Drawer({ title, onClose, children, width }) {
   useEffect(() => {
     const prev = document.activeElement;
     ref.current?.querySelector('input,select,textarea,button:not([aria-label="Close"])')?.focus();
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { onClose(); return; }
+      if (e.key !== 'Tab' || !ref.current) return;
+      // Keep Tab inside the open drawer, so keyboard users cannot end up behind it.
+      const els = [...ref.current.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')];
+      if (!els.length) return;
+      const first = els[0]; const last = els[els.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); } else if (!ref.current.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    };
     window.addEventListener('keydown', onKey);
     return () => { window.removeEventListener('keydown', onKey); prev?.focus?.(); };
   }, [onClose]);

@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import axios from 'axios';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, getData, patch, post, errorMessage } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -12,9 +14,9 @@ export default function Settings() {
   const [toast, setToast] = useToast();
   return (
     <>
-      <TopBar title="Settings" sub="Users, roles and permissions" live={false} />
-      <Tabs label="Settings" value={tab} onChange={setTab} tabs={[{ value: 'users', label: 'Users' }, { value: 'roles', label: 'Roles and permissions' }]} />
-      {tab === 'users' ? <Users onToast={setToast} /> : <Roles onToast={setToast} />}
+      <TopBar title="Settings" sub="Users, roles, permissions and privacy" live={false} />
+      <Tabs label="Settings" value={tab} onChange={setTab} tabs={[{ value: 'users', label: 'Users' }, { value: 'roles', label: 'Roles and permissions' }, { value: 'privacy', label: 'Privacy and data' }]} />
+      {tab === 'users' ? <Users onToast={setToast} /> : tab === 'roles' ? <Roles onToast={setToast} /> : <PrivacyData />}
       {toast}
     </>
   );
@@ -104,6 +106,38 @@ function Roles({ onToast }) {
           </tr>
         ))}</tbody>
       </table></div>
+    </section>
+  );
+}
+
+/** What the app keeps and for how long, with links to the public Privacy policy and Terms of use. */
+function PrivacyData() {
+  const q = useQuery({ queryKey: ['legal-retention'], queryFn: () => axios.get('/api/v1/legal/retention').then((r) => r.data.data), staleTime: Infinity });
+  const r = q.data;
+  const days = (d) => (d % 365 === 0 ? `${d} days (${d / 365} year${d === 365 ? '' : 's'})` : `${d} days`);
+  const rows = r ? [
+    ['Audit log (who changed what)', days(r.auditDays), 'AUDIT_RETENTION_DAYS'],
+    ['Sign-in entries in the audit log', days(r.auditSecurityDays), 'AUDIT_SECURITY_RETENTION_DAYS'],
+    ['AI assistant chats and log', `${r.chatDays} days after the last message`, 'CHAT_RETENTION_DAYS'],
+    ['Sign-in sessions', `${r.sessionDays} days or until sign-out`, 'REFRESH_TOKEN_TTL_DAYS'],
+  ] : [];
+  return (
+    <section className="card">
+      <div className="card-head"><h2 style={{ flex: 1 }}>Privacy and data</h2></div>
+      <p className="small ink2" style={{ margin: 0 }}>
+        StockSense keeps only what the business needs. MongoDB deletes old log rows by itself once they pass their retention date.
+        Sales, payments, receipts and the stock ledger are business records and are kept for the 6 years tax law asks for.
+      </p>
+      {!r ? <Loading rows={4} /> : (
+        <div className="table-wrap">
+          <table className="t">
+            <thead><tr><th scope="col">Record</th><th scope="col">Kept for</th><th scope="col">Set in backend/.env</th></tr></thead>
+            <tbody>{rows.map(([what, how, env]) => <tr key={env}><th scope="row">{what}</th><td>{how}</td><td><code>{env}</code></td></tr>)}</tbody>
+          </table>
+        </div>
+      )}
+      <p className="small ink2" style={{ margin: 0 }}>When someone leaves, deactivate their account on the Users tab instead of deleting it, so their name stays on the records they made.</p>
+      <nav className="legal-links" aria-label="Legal"><Link to="/privacy">Privacy policy</Link><Link to="/terms">Terms of use</Link></nav>
     </section>
   );
 }

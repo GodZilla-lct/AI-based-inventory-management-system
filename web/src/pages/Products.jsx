@@ -52,7 +52,11 @@ export default function Products() {
                 <tbody>
                   {list.data.data.map((p) => (
                     <tr key={p._id} className={`clickable ${current === p._id ? 'selected' : ''}`} onClick={() => setSelected(p._id)}>
-                      <th scope="row"><button type="button" onClick={() => setSelected(p._id)} style={{ all: 'unset', cursor: 'pointer' }}><div className="strong">{p.name}</div><div className="sku">{p.code} · {p.season || '—'}</div></button></th>
+                      <th scope="row"><button type="button" onClick={() => setSelected(p._id)} className="row-btn" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                        {/* alt="" because the name is right next to it; loading="lazy" so rows below the fold fetch their photo only when scrolled to */}
+                        {p.imageUrl && <img className="thumb" src={p.imageUrl} alt="" width="40" height="40" loading="lazy" decoding="async" />}
+                        <span><span className="strong" style={{ display: 'block' }}>{p.name}</span><span className="sku" style={{ display: 'block' }}>{p.code} · {p.season || '—'}</span></span>
+                      </button></th>
                       <td style={{ textTransform: 'capitalize' }}>{p.gender}{p.category ? ` · ${p.category}` : ''}</td>
                       <td className="num">{p.variantCount}</td>
                       <td className="num">{p.priceMin === p.priceMax ? rs(p.priceMin) : `${rs(p.priceMin)}–${rs(p.priceMax)}`}</td>
@@ -94,6 +98,7 @@ function ProductPanel({ id, onToast }) {
       <div className="card-head"><div style={{ flex: 1 }}><h2>{p.name}</h2><div className="small muted" style={{ textTransform: 'capitalize' }}>{p.gender} · {p.attributes?.fabric || '—'} · {p.attributes?.fit || '—'} fit{p.launchedAt ? ` · Launched ${day(p.launchedAt)}` : ''}</div></div>
         {p.status === 'draft' && can('product:write') && <ActivateButton p={p} onToast={onToast} />}
       </div>
+      {p.imageUrl && <img className="thumb big" src={p.imageUrl} alt={`${p.name}, product photo`} loading="lazy" decoding="async" />}
       {first && (
         <div style={{ display: 'grid', gridTemplateColumns: `repeat(${p.canSeeCost ? 3 : first.wholesalePrice !== undefined ? 2 : 1}, 1fr)`, gap: 8 }}>
           <div className="stat-mini"><span className="small ink2">Selling</span><b>{rs(first.sellingPrice)}</b></div>

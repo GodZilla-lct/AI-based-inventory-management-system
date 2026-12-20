@@ -54,7 +54,7 @@ export default function Dispatch() {
               <thead><tr><th scope="col">Delivery</th><th scope="col">Retailer</th><th scope="col">Driver</th><th scope="col" className="num">On the road</th><th scope="col">Status</th></tr></thead>
               <tbody>{recent.data.map((d) => (
                 <tr key={d._id} className={`clickable ${d._id === selId ? 'selected' : ''}`} onClick={() => select(d._id)}>
-                  <th scope="row"><button type="button" style={{ all: 'unset', cursor: 'pointer' }} onClick={() => select(d._id)}><span className="mono">{d.number}</span> <span className="small muted">{d.saleNumber}</span></button></th>
+                  <th scope="row"><button type="button" className="row-btn" onClick={() => select(d._id)}><span className="mono">{d.number}</span> <span className="small muted">{d.saleNumber}</span></button></th>
                   <td>{d.retailerName} <span className="small muted">{d.route?.to?.city}</span></td>
                   <td className="small">{d.driver?.name || '—'}</td>
                   <td className="num small">{d.deliveryMinutes != null ? duration(d.deliveryMinutes) : '—'}</td>

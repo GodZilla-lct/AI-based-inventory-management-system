@@ -20,7 +20,6 @@ const auditLogSchema = new mongoose.Schema({
   summary: String,
   before: mongoose.Schema.Types.Mixed,
   after: mongoose.Schema.Types.Mixed,
-  ip: String,
   expiresAt: Date,
 }, { timestamps: { createdAt: true, updatedAt: false } });
 auditLogSchema.index({ createdAt: -1 });

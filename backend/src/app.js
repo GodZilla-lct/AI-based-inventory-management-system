@@ -29,6 +29,12 @@ function createApp() {
   // Public
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/receipts', receiptPublicRouter); // GET /receipts/verify/:number
+  // How long each kind of record is kept, for the Privacy policy page (public: it is the same for everyone).
+  app.get('/api/v1/legal/retention', (_req, res) => {
+    const env = require('./config/env');
+    res.set('Cache-Control', 'public, max-age=3600');
+    res.json({ success: true, data: { ...env.retention, sessionDays: env.refreshTokenTtlDays }, error: null });
+  });
 
   // Everything below needs a valid access token; each route then checks one permission string.
   const api = express.Router();

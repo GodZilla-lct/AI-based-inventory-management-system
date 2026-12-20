@@ -7,6 +7,7 @@ import { get, patch } from '../api/client';
 import { initials, dt } from '../format';
 import { severity } from './ui';
 import Welcome from './Welcome';
+import ChatPanel from './ChatPanel';
 import { IconHome, IconProducts, IconStock, IconSales, IconInsights, IconSettings, IconAccount, IconMap, IconBell, IconLogout, IconSun, IconMoon, Logo } from './icons';
 
 export default function Layout() {
@@ -32,6 +33,7 @@ export default function Layout() {
       </nav>
       <Welcome />
       <main className="main" id="main"><Outlet context={{ user }} /></main>
+      {can('chat:use') && <ChatPanel />}
     </div>
   );
 }

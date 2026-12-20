@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { useMutation, useQuery, keepPreviousData } from '@tanstack/react-query';
-import { get, getData, post, errorMessage } from '../api/client';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { get, getData } from '../api/client';
+import { ForecastCard, ReorderCard } from '../components/ForecastCards';
 import { useAuth } from '../auth/AuthContext';
 import { TopBar } from '../components/Layout';
 import { Badge, Empty, Loading, Pager } from '../components/ui';
@@ -12,16 +13,19 @@ export default function Insights() {
   const { can } = useAuth();
   return (
     <>
-      <TopBar title="Insights" sub="Reports from live data · assistant and audit log" />
+      <TopBar title="Insights" sub="Reports from live data · forecasts · audit log" />
+      <div className="row">
+        <ForecastCard />
+        {can('stock:read') && <ReorderCard />}
+      </div>
       <div className="row">
         <SalesReport />
-        {can('chat:use') && <Assistant />}
       </div>
       {can('audit:read') && <Audit />}
       <section className="card" style={{ gap: 12 }}>
         <div className="card-head"><h2 style={{ fontSize: 15 }}>Planned for phase 2</h2></div>
         <ul className="planned">
-          {['Dispatch board with status history', 'Payments report', 'PDF and CSV export', 'Assistant on FastAPI and Ollama', 'Nightly trend job', 'Push notifications (FCM)'].map((x) => <li key={x}>{x}</li>)}
+          {['Dispatch board with status history', 'Payments report', 'PDF and CSV export', 'Nightly trend job', 'Push notifications (FCM)'].map((x) => <li key={x}>{x}</li>)}
         </ul>
       </section>
     </>
@@ -62,29 +66,6 @@ function SalesReport() {
           <p className="small muted" style={{ margin: 0 }}>Live data, {from} to {to}. {d.basis}</p>
         </>
       )}
-    </section>
-  );
-}
-
-function Assistant() {
-  const [msgs, setMsgs] = useState([]);
-  const [text, setText] = useState('');
-  const m = useMutation({
-    mutationFn: (message) => post('/chat', { message, history: msgs.slice(-10) }),
-    onSuccess: (r) => setMsgs((x) => [...x, { role: 'assistant', text: r.reply, offline: !r.available }]),
-    onError: (e) => setMsgs((x) => [...x, { role: 'assistant', text: errorMessage(e), offline: true }]),
-  });
-  const send = (e) => { e.preventDefault(); if (!text.trim()) return; setMsgs((x) => [...x, { role: 'user', text }]); m.mutate(text); setText(''); };
-  return (
-    <section className="card" style={{ flex: '1 1 320px' }}>
-      <div className="card-head"><h2>Assistant</h2><span className="small muted">Preview · phase 2</span></div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minHeight: 200 }} aria-live="polite">
-        {msgs.length === 0 && <div className="muted small">Ask about stock, products or an order, e.g. “How many Lawn Kurtas in M are at Gujrat shop?”. It answers only from data your role can see.</div>}
-        {msgs.map((x, i) => <div key={i} className={`bubble ${x.role === 'user' ? 'me' : 'them'}`}>{x.text}</div>)}
-        {m.isPending && <div className="muted small">Checking the data…</div>}
-      </div>
-      <form onSubmit={send} style={{ display: 'flex', gap: 8 }}><label htmlFor="chat" className="sr-only">Message</label><input id="chat" className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask a question" /><button className="btn" type="submit" disabled={m.isPending}>Send</button></form>
-      <p className="small muted" style={{ margin: 0 }}>Answers only from data your role can see. If it can't verify, it says so.</p>
     </section>
   );
 }

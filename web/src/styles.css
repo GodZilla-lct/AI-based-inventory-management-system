@@ -245,6 +245,16 @@ table.t { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 
 @keyframes feed { from { opacity: 0; transform: rotateX(-70deg) translateY(-24px); } 40% { opacity: 1; } }
 .stamp { display: inline-flex; align-items: center; gap: 8px; padding: 4px 8px; border: 1.5px solid var(--accent); color: var(--accent-ink); border-radius: var(--r-tag); font: 500 12px/1.4 var(--mono); transform: rotate(-4deg); animation: stamp 420ms var(--ease) 700ms both; align-self: flex-start; }
 @keyframes stamp { from { opacity: 0; transform: rotate(-12deg) scale(1.4); } }
+/* StockSense digital seal (components/StockSenseSeal.jsx): tilted round ink stamp, indigo when verified and red when void, lands after the paper feeds out */
+.seal { display: block; flex-shrink: 0; overflow: visible; opacity: .92; transform: rotate(var(--seal-tilt, -9deg)); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.seal-verified { color: var(--indigo); } .seal-void { color: var(--neg); }
+.seal .seal-arc, .seal .seal-word { font-family: var(--sans); } .seal .seal-mono { font-family: var(--mono); }
+.seal .seal-word { fill: var(--card); }
+.seal-animate { animation: seal-land 460ms var(--ease) 700ms both; }
+@keyframes seal-land { from { opacity: 0; transform: rotate(calc(var(--seal-tilt, -9deg) - 12deg)) scale(1.5); } }
+.receipt-seal { display: flex; gap: 16px; align-items: center; }
+.receipt-seal .seal-copy { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
+@media (max-width: 420px) { .receipt-seal { flex-wrap: wrap; justify-content: center; } }
 .dashed { border-top: 1px dashed var(--line-2); }
 .qr { background: #fff; padding: 8px; border-radius: var(--r-sm); line-height: 0; }
 
@@ -265,7 +275,7 @@ table.t { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 
   .panel { max-width: none; position: static; }
   .chart { height: 220px; }
 }
-@media print { .rail, .topbar, .no-print { display: none !important; } body { background: #fff; } .shell { padding: 0; } .receipt-paper { animation: none; box-shadow: none; } }
+@media print { .rail, .topbar, .no-print, .chat-fab, #chat-panel { display: none !important; } body { background: #fff; } .shell { padding: 0; } .receipt-paper { animation: none; box-shadow: none; } .seal { animation: none; opacity: 1; } .seal .seal-word { fill: #fff; } .seal-verified { color: #2C4C86; } .seal-void { color: #B3261E; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }
   .tilt, .shelf-scene { transform: none; }

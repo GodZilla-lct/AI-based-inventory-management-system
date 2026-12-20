@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { QRCodeSVG } from 'qrcode.react';
 import { getData } from '../api/client';
 import { IconPrint } from '../components/icons';
+import StockSenseSeal from '../components/StockSenseSeal';
 import { ErrorBox, Loading } from '../components/ui';
 import { dt, METHOD, rs } from '../format';
 
@@ -31,15 +32,15 @@ export function ReceiptPaper({ r }) {
         {r.tendered ? <div className="small muted">Cash {rs(r.tendered)} · change {rs(r.change)}</div> : null}
         {!credit && r.balanceAfter > 0 && <div className="small">Balance still due: PKR {rs(r.balanceAfter)}</div>}
         <div className="dashed" />
-        <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
+        <div className="receipt-seal">
           <div className="qr"><QRCodeSVG value={verifyUrl} size={96} aria-label="QR code to verify this receipt" /></div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <span className="stamp">● Digitally stamped</span>
-            <span className="small ink2">Scan to check this receipt is genuine and unchanged</span>
-            <span className="small">Code <span className="mono">{r.verifyCode}</span></span>
+          <div className="seal-copy">
+            <span className="small ink2">Scan to check this receipt is genuine and unchanged. The page shows this same seal.</span>
+            <span className="small">Fingerprint <span className="mono" style={{ whiteSpace: 'nowrap' }}>{r.verifyCode}</span></span>
           </div>
+          <StockSenseSeal seal={r.seal} size={132} />
         </div>
-        <p className="small muted" style={{ margin: 0 }}>Receipts cannot be edited. Refunds create a separate credit note. HMAC stamp, not a tax-authority (FBR) invoice.</p>
+        <p className="small muted" style={{ margin: 0 }}>Receipts cannot be edited. Refunds create a separate credit note. The StockSense seal is a tamper-evident digital seal (HMAC-SHA256), not a government-registered stamp or an FBR e-invoice.</p>
       </article>
     </div>
   );
@@ -53,7 +54,7 @@ export default function ReceiptPage() {
       <div className="no-print" style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
         <h1 style={{ flex: 1 }}>{q.data?.type === 'receipt' ? <span><span className="pos mono" aria-hidden="true" style={{ fontSize: 20, marginRight: 8 }}>●</span>Payment received</span> : 'Receipt'}</h1>
         <button type="button" className="btn ghost" onClick={() => window.print()}><IconPrint />Print</button>
-        {q.data && <Link className="btn ghost" to={`/verify/${q.data.number}`} target="_blank">Check stamp</Link>}
+        {q.data && <Link className="btn ghost" to={`/verify/${q.data.number}`} target="_blank">Check seal</Link>}
         <Link className="btn" to="/sales">Back to sales</Link>
       </div>
       <ErrorBox error={q.error} />

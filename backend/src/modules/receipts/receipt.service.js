@@ -15,6 +15,15 @@ const signedPayload = (r) => ({
 });
 
 const verifyCode = (signature) => `${signature.slice(0, 4)}-${signature.slice(4, 8)}`.toUpperCase();
+const isGenuine = (r) => safeEqual(sign(signedPayload(r)), r.signature);
+
+/**
+ * What the StockSense digital seal prints: 'verified' only when the stored data still matches its HMAC.
+ * It is a tamper-evident seal from this system, not a government stamp or an FBR e-invoice.
+ */
+const sealOf = (r, genuine = isGenuine(r)) => (genuine
+  ? { status: 'verified', number: r.number, fingerprint: verifyCode(r.signature), issuedAt: r.issuedAt }
+  : { status: 'void', number: r.number, fingerprint: null, issuedAt: null });
 
 /** Issue inside the payment's transaction. The unique (paymentId, type) index blocks a second receipt. */
 async function issue(session, { type, sale, payment, user, locationName, customerName, original, items }) {
@@ -37,18 +46,20 @@ async function issue(session, { type, sale, payment, user, locationName, custome
 async function verify(number, actor) {
   const r = await Receipt.findOne({ number: String(number).toUpperCase() }).lean();
   let result;
-  if (!r) result = { valid: false, reason: 'No receipt with this number.' };
-  else {
-    const valid = safeEqual(sign(signedPayload(r)), r.signature);
+  if (!r) {
+    const asked = String(number).toUpperCase().slice(0, 32);
+    result = { valid: false, reason: 'No receipt with this number.', seal: { status: 'void', number: asked, fingerprint: null, issuedAt: null } };
+  } else {
+    const valid = isGenuine(r);
     result = valid
-      ? { valid: true, number: r.number, type: r.type, saleNumber: r.saleNumber, amount: r.amount, method: r.method, issuedAt: r.issuedAt, locationName: r.locationName, code: verifyCode(r.signature) }
-      : { valid: false, number: r.number, reason: 'The receipt data does not match its digital stamp. It may have been changed.' };
+      ? { valid: true, number: r.number, type: r.type, saleNumber: r.saleNumber, amount: r.amount, method: r.method, issuedAt: r.issuedAt, locationName: r.locationName, code: verifyCode(r.signature), seal: sealOf(r, true) }
+      : { valid: false, number: r.number, reason: 'The receipt data does not match its StockSense digital seal. It may have been changed.', seal: sealOf(r, false) };
   }
   await runInTransaction((s) => audit.record(actor || { name: 'Public verify' }, { action: 'receipt.verify', entity: 'receipts', recordId: r?._id, recordRef: String(number), summary: result.valid ? 'valid signature' : `invalid: ${result.reason}` }, s));
   return result;
 }
 
-const present = (r) => ({ ...r, verifyCode: verifyCode(r.signature), signature: undefined });
+const present = (r) => ({ ...r, verifyCode: verifyCode(r.signature), seal: sealOf(r), signature: undefined });
 
 function scopeFilter(user) {
   if (user.dataScope === 'own_retailer') return { retailerId: user.retailerId };
@@ -73,4 +84,4 @@ async function get(user, idOrNumber) {
   return present(r);
 }
 
-module.exports = { issue, verify, list, get, signedPayload, verifyCode };
+module.exports = { issue, verify, list, get, signedPayload, verifyCode, sealOf };

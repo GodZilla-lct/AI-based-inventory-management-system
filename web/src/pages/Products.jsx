@@ -128,7 +128,8 @@ function ProductPanel({ id, onToast }) {
         </table>
       </div>
       <p className="small muted" style={{ margin: 0 }}><span className="mono warn-t">▲</span> below minimum stock, <span className="mono neg">■</span> out. Select a cell to see SKU, stock per location and prices.</p>
-      {selectedVariant && <VariantEditor v={selectedVariant} locations={p.locations} canEdit={can('product:write')} canSeeCost={p.canSeeCost} onToast={onToast} productId={p._id} />}
+      {/* key: remount per variant, otherwise the form keeps the first variant's prices and Save writes them to the next one */}
+      {selectedVariant && <VariantEditor key={selectedVariant._id} v={selectedVariant} locations={p.locations} canEdit={can('product:write')} canSeeCost={p.canSeeCost} onToast={onToast} productId={p._id} />}
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
         {can('product:write') && <button type="button" className="btn ghost" onClick={() => setAdding(true)}><IconPlus />Add variant</button>}
         {can('stock:read') && <Link className="btn" to={`/stock?q=${encodeURIComponent(p.code)}`}>View stock</Link>}
@@ -152,7 +153,7 @@ function VariantEditor({ v, locations, canEdit, canSeeCost, onToast, productId }
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['product', productId] }); onToast(`${v.sku} saved`); },
   });
   return (
-    <div className="inset" key={v._id}>
+    <div className="inset">
       <div><span className="strong">{v.size} / {v.color}</span> <span className="sku">· {v.sku}</span></div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{locations.map((l) => <Badge key={l._id} tone="neutral">{l.name}: {v.stock[l._id] ?? 0}</Badge>)}</div>
       {canEdit && canSeeCost ? (

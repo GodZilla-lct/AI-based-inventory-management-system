@@ -40,6 +40,7 @@ function createApp() {
   api.use('/audit', require('./modules/audit/audit.routes'));
   api.use('/account', require('./modules/account/account.routes'));
   api.use('/chat', require('./modules/chat/chat.routes'));
+  api.use('/insights', require('./modules/insights/insights.routes')); // AI forecasts and reorder suggestions
   app.use('/api/v1', api);
 
   app.use(notFound);

@@ -25,7 +25,7 @@ router.get('/stock', requirePermission('stock:read'), async (req, res) => {
   const { items, meta, locations, counts, focusLocationIds } = await svc.listLevels(req.user, req.query);
   ok(res, items, 200, { ...meta, locations, counts, focusLocationIds });
 });
-router.get('/stock/variant/:variantId', requirePermission('stock:read'), async (req, res) => ok(res, await svc.variantStock(req.params.variantId)));
+router.get('/stock/variant/:variantId', requirePermission('stock:read'), async (req, res) => ok(res, await svc.variantStock(req.user, req.params.variantId)));
 router.get('/stock/movements', requirePermission('stock:read'), async (req, res) => {
   const { items, meta } = await svc.listMovements(req.user, req.query);
   ok(res, items, 200, meta);

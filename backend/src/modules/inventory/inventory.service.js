@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 const ApiError = require('../../utils/ApiError');
 const { runInTransaction } = require('../../utils/transaction');
 const { paginate, pageMeta, escapeRegex } = require('../../utils/pagination');
-const { assertLocationAccess, hasAllLocations } = require('../../middleware/scope');
+const { assertLocationAccess, hasAllLocations, stockLocationIds, canSeeStockAt } = require('../../middleware/scope');
 const { nextNumber } = require('../shared/counter.model');
 const StockLevel = require('./stockLevel.model');
 const StockMovement = require('./stockMovement.model');
@@ -116,7 +116,9 @@ async function receive(user, { locationId, items, reference, supplierId }) {
 /** Stock levels pivoted: one row per variant with a quantity per location. */
 async function listLevels(user, query) {
   const { page, limit, skip } = paginate(query, { defaultLimit: 25 });
-  const locations = await Location.activeCached();
+  const visible = stockLocationIds(user);
+  const locations = (await Location.activeCached()).filter((l) => canSeeStockAt(user, l._id));
+  if (query.locationId && visible) assertLocationAccess(user, query.locationId); // shop staff: own shop only
   const scopeIds = hasAllLocations(user) ? locations.map((l) => String(l._id)) : user.locationIds;
   const focusIds = query.locationId ? [String(query.locationId)] : scopeIds;
   const activeProducts = await Product.find({ status: 'active' }).distinct('_id');
@@ -135,6 +137,7 @@ async function listLevels(user, query) {
   }
   pipeline.push(
     { $lookup: { from: 'stock_levels', localField: '_id', foreignField: 'variantId', as: 'levels' } },
+    ...(visible ? [{ $addFields: { levels: { $filter: { input: '$levels', as: 'l', cond: { $in: [{ $toString: '$$l.locationId' }, visible] } } } } }] : []),
     { $addFields: {
       focusLevels: { $filter: { input: '$levels', as: 'l', cond: { $in: [{ $toString: '$$l.locationId' }, focusIds] } } },
     } },
@@ -160,7 +163,7 @@ async function listLevels(user, query) {
     const byLoc = {};
     for (const l of v.levels) byLoc[String(l.locationId)] = l.quantity;
     const quantities = {};
-    // Shop staff can still see other locations' counts (to ask for transfers), as in the design.
+    // Shop staff only get their own shops here (levels and locations are already filtered above).
     for (const l of locations) quantities[String(l._id)] = byLoc[String(l._id)] ?? 0;
     return {
       variantId: v._id, sku: v.sku, size: v.size, color: v.color, minStock: v.minStock,
@@ -186,8 +189,8 @@ async function stateCounts(focusIds) {
   return { out: r?.out || 0, low: r?.low || 0, all: r?.all || 0 };
 }
 
-async function variantStock(variantId) {
-  const locations = await Location.activeCached();
+async function variantStock(user, variantId) {
+  const locations = (await Location.activeCached()).filter((l) => canSeeStockAt(user, l._id));
   const levels = await StockLevel.find({ variantId }).lean();
   const map = Object.fromEntries(levels.map((l) => [String(l.locationId), l.quantity]));
   return locations.map((l) => ({ locationId: l._id, name: l.name, type: l.type, quantity: map[String(l._id)] ?? 0 }));

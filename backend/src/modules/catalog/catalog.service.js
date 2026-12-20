@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 const ApiError = require('../../utils/ApiError');
 const { runInTransaction } = require('../../utils/transaction');
 const { paginate, pageMeta, escapeRegex } = require('../../utils/pagination');
-const { canSeeCost } = require('../../middleware/scope');
+const { canSeeCost, canSeeStockAt, assertLocationAccess, stockLocationIds } = require('../../middleware/scope');
 const Product = require('./product.model');
 const Variant = require('./variant.model');
 const Category = require('./category.model');
@@ -61,6 +61,7 @@ async function list(user, query) {
     } },
   ]);
   const items = res.items.map((p) => {
+    p.levels = p.levels.filter((l) => canSeeStockAt(user, l.locationId));
     const stockByVariant = {};
     for (const l of p.levels) stockByVariant[l.variantId] = (stockByVariant[l.variantId] || 0) + l.quantity;
     const active = p.variants.filter((v) => v.status === 'active');
@@ -82,8 +83,8 @@ async function get(user, id) {
   const p = await Product.findById(id).populate('categoryId', 'name').lean();
   if (!p) throw ApiError.notFound('Product');
   const variants = await Variant.find({ productId: id }).sort({ size: 1, color: 1 }).lean();
-  const levels = await StockLevel.find({ productId: id }).lean();
-  const locations = (await Location.activeCached()).map(({ _id, name, type }) => ({ _id, name, type }));
+  const levels = (await StockLevel.find({ productId: id }).lean()).filter((l) => canSeeStockAt(user, l.locationId));
+  const locations = (await Location.activeCached()).filter((l) => canSeeStockAt(user, l._id)).map(({ _id, name, type }) => ({ _id, name, type }));
   const vs = variants.map((v) => {
     const byLoc = Object.fromEntries(locations.map((l) => [String(l._id), 0]));
     for (const l of levels) if (String(l.variantId) === String(v._id)) byLoc[String(l.locationId)] = l.quantity;
@@ -145,6 +146,7 @@ async function updateVariant(user, id, body) {
 
 /** Compact variant search for sale screens: name/SKU match, with stock at one location. */
 async function searchVariants(user, { q, locationId, limit = 20 }) {
+  if (locationId && stockLocationIds(user)) assertLocationAccess(user, locationId);
   const rx = q ? new RegExp(escapeRegex(q), 'i') : null;
   const productFilter = { status: 'active' };
   if (rx) productFilter.$or = [{ name: rx }, { code: rx }];

@@ -46,3 +46,36 @@ describe('Location scope on sales and dashboard', () => {
     expect((await get(admin, `/api/v1/dashboard/summary?locationId=${ctx.other._id}`)).status).toBe(200);
   });
 });
+
+describe('Location scope on stock levels', () => {
+  const ids = (obj) => Object.keys(obj).sort();
+
+  test('shop staff see only their own shop\'s stock', async () => {
+    expect((await get(sales, `/api/v1/stock?locationId=${ctx.other._id}`)).status).toBe(403);
+    const list = await get(sales, '/api/v1/stock');
+    expect(list.status).toBe(200);
+    const row = list.body.data.find((r) => String(r.variantId) === String(ctx.v1._id));
+    expect(ids(row.quantities)).toEqual([String(ctx.shop._id)]);
+    expect(row.total).toBe(row.quantities[String(ctx.shop._id)]);
+    expect(list.body.meta.locations.map((l) => String(l._id))).toEqual([String(ctx.shop._id)]);
+
+    const variant = await get(sales, `/api/v1/stock/variant/${ctx.v1._id}`);
+    expect(variant.body.data.map((l) => String(l.locationId))).toEqual([String(ctx.shop._id)]);
+
+    const product = await get(sales, `/api/v1/products/${ctx.product._id}`);
+    expect(product.body.data.locations.map((l) => String(l._id))).toEqual([String(ctx.shop._id)]);
+    expect(ids(product.body.data.variants[0].stock)).toEqual([String(ctx.shop._id)]);
+
+    expect((await get(sales, `/api/v1/variants/search?locationId=${ctx.other._id}`)).status).toBe(403);
+  });
+
+  test('an admin still sees every location', async () => {
+    const list = await get(admin, `/api/v1/stock?locationId=${ctx.other._id}`);
+    expect(list.status).toBe(200);
+    const row = list.body.data.find((r) => String(r.variantId) === String(ctx.v1._id));
+    expect(row.quantities[String(ctx.other._id)]).toBe(4); // 5 stocked, 1 sold in setup
+    expect(ids(row.quantities).length).toBe(3);
+    const variant = await get(admin, `/api/v1/stock/variant/${ctx.v1._id}`);
+    expect(variant.body.data.length).toBe(3);
+  });
+});

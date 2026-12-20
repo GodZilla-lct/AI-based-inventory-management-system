@@ -16,6 +16,11 @@ function locationFilter(user, field = 'locationId') {
   return { [field]: { $in: user.locationIds } };
 }
 
+// Stock visibility: shop staff see only their own shops' stock (same rule as sales).
+// Returns the location ids a user may see stock for, or null when unrestricted.
+const stockLocationIds = (user) => (user.dataScope === 'assigned_locations' ? user.locationIds.map(String) : null);
+const canSeeStockAt = (user, locationId) => { const ids = stockLocationIds(user); return !ids || ids.includes(String(locationId)); };
+
 const canSeeCost = (user) => user.permissions.has('product:view_cost');
 
-module.exports = { hasAllLocations, assertLocationAccess, locationFilter, canSeeCost };
+module.exports = { hasAllLocations, assertLocationAccess, locationFilter, canSeeCost, stockLocationIds, canSeeStockAt };

@@ -25,7 +25,7 @@ export default function Insights() {
       <section className="card" style={{ gap: 12 }}>
         <div className="card-head"><h2 style={{ fontSize: 15 }}>Planned for phase 2</h2></div>
         <ul className="planned">
-          {['Dispatch board with status history', 'Payments report', 'PDF and CSV export', 'Nightly trend job', 'Push notifications (FCM)'].map((x) => <li key={x}>{x}</li>)}
+          {['Payments report', 'PDF and CSV export', 'Nightly trend job', 'Push notifications (FCM)'].map((x) => <li key={x}>{x}</li>)}
         </ul>
       </section>
     </>

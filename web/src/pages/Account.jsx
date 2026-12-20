@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getData } from '../api/client';
 import { TopBar } from '../components/Layout';
 import DispatchTracker from '../components/DispatchTracker';
+import { DispatchBadge, duration } from '../components/dispatchUi';
 import { ErrorBox, Loading, PAY_STATE, StateBadge } from '../components/ui';
 import { asOf, day, METHOD, pkr, rs } from '../format';
 
@@ -30,7 +31,8 @@ export default function Account() {
               {(() => {
                 // Live tracking for the newest order that is still on its way
                 const live = d.orders.find((o) => o.status === 'completed' && ['confirmed', 'packed', 'dispatched'].includes(o.dispatchStatus));
-                return live && <div><div className="small ink2" style={{ marginBottom: 8 }}>Tracking <span className="mono">{live.number}</span></div><DispatchTracker status={live.dispatchStatus} items={live.itemCount} to="your shop" height={200} /></div>;
+                const delivery = live && (d.deliveries || []).find((x) => String(x.saleId) === String(live._id));
+                return live && <div><div className="small ink2" style={{ marginBottom: 8 }}>Tracking <span className="mono">{live.number}</span></div><DispatchTracker status={live.dispatchStatus} dispatch={delivery} items={live.itemCount} to="your shop" height={200} showPhone={false} /></div>;
               })()}
               {d.orders.map((o) => {
                 const step = STEPS.indexOf(o.dispatchStatus);
@@ -51,6 +53,23 @@ export default function Account() {
               <h2>Payments and receipts</h2>
               {d.payments.map((p) => <div key={p._id} className="list-row"><div style={{ flex: 1 }}><div className="strong small">{p.receiptNumber ? <Link className="mono" to={`/verify/${p.receiptNumber}`}>{p.receiptNumber}</Link> : 'Pending'} · {METHOD[p.method]}</div><div className="small muted">{day(p.createdAt)} · {p.saleNumber} · {p.status === 'completed' ? 'verified' : p.status}</div></div><span className="strong tabular">{rs(p.amount)}</span></div>)}
               <p className="small muted" style={{ margin: 0 }}>You see only your own orders and payments. Orders are placed through the brand's sales team.</p>
+              <h2>Delivery history</h2>
+              {(d.deliveries || []).length === 0 ? <div className="small muted">No deliveries yet</div> : (() => {
+                const done = d.deliveries.filter((x) => x.status === 'delivered');
+                const onTime = done.length ? Math.round((done.filter((x) => x.onTime).length / done.length) * 100) : null;
+                return <>
+                  {onTime != null && <div className="small ink2">{done.length} delivered · {onTime}% on time</div>}
+                  {d.deliveries.slice(0, 12).map((x) => (
+                    <div key={x._id} className="list-row">
+                      <div style={{ flex: 1 }}>
+                        <div className="strong small"><span className="mono">{x.saleNumber}</span> · {x.itemCount} pcs</div>
+                        <div className="small muted">{x.driver?.name ? `${x.driver.name} · ${x.vehicle?.plate || ''}` : 'Crew not assigned yet'}{x.deliveredAt ? ` · ${day(x.deliveredAt)} · ${duration(x.deliveryMinutes)}${x.onTime ? '' : ' · late'}` : x.eta ? ` · arriving ${day(x.eta)}` : ''}</div>
+                      </div>
+                      <DispatchBadge d={x} />
+                    </div>
+                  ))}
+                </>;
+              })()}
             </section>
           </div>
         </>

@@ -12,6 +12,7 @@ import Insights from './pages/Insights';
 import Settings from './pages/Settings';
 import Account from './pages/Account';
 import NetworkMap from './pages/NetworkMap';
+import Dispatch from './pages/Dispatch';
 import { Loading } from './components/ui';
 
 function Guard({ perm, children }) {
@@ -19,7 +20,7 @@ function Guard({ perm, children }) {
   const loc = useLocation();
   if (booting) return <div style={{ padding: 40 }}><Loading /></div>;
   if (!user) return <Navigate to="/login" state={{ from: loc }} replace />;
-  if (perm && !can(perm)) return <Navigate to={can('account:own') ? '/account' : can('dashboard:read') ? '/' : '/sales'} replace />;
+  if (perm && !can(perm)) return <Navigate to={can('account:own') ? '/account' : can('dashboard:read') ? '/' : can('sale:read') ? '/sales' : can('dispatch:read') ? '/dispatch' : '/map'} replace />;
   return children;
 }
 
@@ -36,6 +37,7 @@ export default function App() {
         <Route path="receipts/:id" element={<Guard perm="receipt:read"><ReceiptPage /></Guard>} />
         <Route path="insights" element={<Guard perm="dashboard:read"><Insights /></Guard>} />
         <Route path="settings" element={<Guard perm="users:read"><Settings /></Guard>} />
+        <Route path="dispatch" element={<Guard perm="dispatch:read"><Dispatch /></Guard>} />
         <Route path="map" element={<Guard perm="location:read"><NetworkMap /></Guard>} />
         <Route path="account" element={<Guard perm="account:own"><Account /></Guard>} />
       </Route>

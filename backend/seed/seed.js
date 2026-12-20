@@ -360,6 +360,7 @@ async function main() {
       // Trucks still out are somewhere along the lane right now; older ones left the morning after packing
       d.dispatchedAt = final === 'dispatched' ? new Date(NOW - rand() * route.durationMin * 60e3 * 0.9) : new Date(d.packedAt.getTime() + ri(10, 18) * H);
       d.eta = new Date(d.dispatchedAt.getTime() + route.durationMin * 60e3);
+      if (d.packedAt > d.dispatchedAt || final === 'dispatched') { d.packedAt = new Date(d.dispatchedAt.getTime() - ri(1, 3) * H); d.history[1].at = d.packedAt; }
       d.history.push({ status: 'dispatched', at: d.dispatchedAt, ...by, note: `${dName} · ${plate}` });
     }
     if (step >= 3) {

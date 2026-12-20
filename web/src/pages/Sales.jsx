@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
-import { get, getData, patch, post, errorMessage, newKey } from '../api/client';
+import { get, getData, post, errorMessage, newKey } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { TopBar } from '../components/Layout';
 import { Badge, Drawer, Empty, ErrorBox, Field, Loading, MoneyInput, Pager, PAY_STATE, PAYMENT_STATUS, RemoveButton, StateBadge, Tabs, useToast } from '../components/ui';
 import { IconMinus, IconPlus } from '../components/icons';
 import DispatchTracker from '../components/DispatchTracker';
+import { DeliveryHistory, DispatchControls } from '../components/dispatchUi';
 import { VariantPicker } from './Stock';
 import { asOf, day, dt, METHOD, pkr, rs, toPaisa } from '../format';
 
@@ -81,7 +82,7 @@ function SalesList({ channel, onToast }) {
           </div>
         )}
         <Pager meta={list.data?.meta} page={page} setPage={setPage} />
-        <p className="small muted" style={{ margin: 0 }}>Amounts in PKR.{channel === 'retailer' ? ' Dispatch status is a simple placeholder until the Dispatch module (Phase 2).' : ''}</p>
+        <p className="small muted" style={{ margin: 0 }}>Amounts in PKR.{channel === 'retailer' ? ' Dispatch shows the delivery step; open an order for the driver, ETA and history.' : ''}</p>
       </section>
       {sel && <SaleDetail id={sel} onToast={onToast} />}
     </div>
@@ -97,8 +98,9 @@ function SaleDetail({ id, onToast }) {
   const refresh = () => { qc.invalidateQueries({ queryKey: ['sale', id] }); qc.invalidateQueries({ queryKey: ['sales'] }); qc.invalidateQueries({ queryKey: ['retailers'] }); qc.invalidateQueries({ queryKey: ['dashboard'] }); };
   const confirm = useMutation({ mutationFn: ({ pid, outcome }) => post(`/payments/${pid}/confirm`, { outcome }), onSuccess: (r) => { refresh(); onToast(r.receipt ? `Confirmed. Receipt ${r.receipt.number} issued.` : 'Payment marked failed.'); }, onError: (e) => onToast(errorMessage(e)) });
   const refund = useMutation({ mutationFn: ({ pid }) => post(`/payments/${pid}/refund`, { reason: 'Refund requested by customer' }), onSuccess: (r) => { refresh(); onToast(`Refunded. Credit note ${r.creditNote.number}.`); }, onError: (e) => onToast(errorMessage(e)) });
-  const dispatch = useMutation({ mutationFn: (status) => patch(`/sales/${id}/dispatch`, { status }), onSuccess: refresh });
   const s = q.data;
+  const dq = useQuery({ queryKey: ['dispatch', 'sale', id], queryFn: () => getData('/dispatches', { saleId: id }).then((r) => r[0] || null), enabled: can('dispatch:read') && s?.channel === 'retailer' });
+  const d = dq.data;
   if (!s) return <section className="card panel"><Loading rows={8} /></section>;
   const net = s.total - (s.returnedAmount || 0); // after returns
   const paidPct = net ? Math.round((s.amountPaid / net) * 100) : 100;
@@ -108,10 +110,9 @@ function SaleDetail({ id, onToast }) {
     <section className="card panel" aria-label={`${s.number} details`}>
       <div><h2>{s.number}{s.retailer ? ` · ${s.retailer.name}` : ` · ${s.location?.name}`}</h2>
         <div className="small muted">{s.itemCount} pcs · {s.lineItems.length} variants · entered by {s.createdByName} · {dt(s.createdAt)}</div></div>
-      {s.channel === 'retailer' && s.dispatchStatus !== 'none' && <DispatchTracker status={s.dispatchStatus} items={s.itemCount} to={s.retailer?.name} />}
-      {s.channel === 'retailer' && s.status === 'completed' && can('order:create') && (
-        <Field label="Dispatch status" id="ds"><select id="ds" className="input" value={s.dispatchStatus} onChange={(e) => dispatch.mutate(e.target.value)}>{['confirmed', 'packed', 'dispatched', 'delivered'].map((d) => <option key={d} value={d}>{DISPATCH[d]}</option>)}</select></Field>
-      )}
+      {s.channel === 'retailer' && s.dispatchStatus !== 'none' && <DispatchTracker status={s.dispatchStatus} dispatch={d} items={s.itemCount} to={s.retailer?.name} />}
+      {d && s.status === 'completed' && can('dispatch:manage') && <DispatchControls key={d._id} d={d} onToast={(m) => { refresh(); onToast(m); }} />}
+      {d && <details><summary className="strong" style={{ cursor: 'pointer' }}>Delivery {d.number} · history ({d.history.length})</summary><div style={{ marginTop: 12 }}><DeliveryHistory history={d.history} /></div></details>}
       {s.status === 'cancelled' && <div className="banner error">Cancelled {dt(s.cancelledAt)}: {s.cancelReason}. Stock was restored.</div>}
       <div>
         <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span>Paid {rs(s.amountPaid)} of {rs(net)}{s.returnedAmount ? ` (after ${rs(s.returnedAmount)} returned)` : ''}</span><span className="strong">{paidPct}%</span></div>

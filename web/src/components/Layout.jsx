@@ -8,7 +8,7 @@ import { initials, dt } from '../format';
 import { severity } from './ui';
 import Welcome from './Welcome';
 import ChatPanel from './ChatPanel';
-import { IconHome, IconProducts, IconStock, IconSales, IconInsights, IconSettings, IconAccount, IconMap, IconBell, IconLogout, IconSun, IconMoon, Logo } from './icons';
+import { IconHome, IconProducts, IconStock, IconSales, IconInsights, IconSettings, IconAccount, IconMap, IconTruck, IconBell, IconLogout, IconSun, IconMoon, Logo } from './icons';
 
 export default function Layout() {
   const { user, can, logout } = useAuth();
@@ -18,6 +18,7 @@ export default function Layout() {
     can('stock:read') && { to: '/stock', label: 'Stock', icon: <IconStock /> },
     can('sale:read') && { to: '/sales', label: 'Sales', icon: <IconSales /> },
     can('dashboard:read') && { to: '/insights', label: 'Insights', icon: <IconInsights /> },
+    can('dispatch:read') && { to: '/dispatch', label: 'Dispatch', icon: <IconTruck /> },
     can('location:read') && !can('account:own') && { to: '/map', label: 'Map', icon: <IconMap /> },
     can('account:own') && { to: '/account', label: 'Account', icon: <IconAccount /> },
   ].filter(Boolean);

@@ -48,6 +48,7 @@ December), partial payments, signed receipts, transfers and a stock ledger that 
 | Salesperson (Gulberg) | gulberg.sales@stocksense.test |
 | Shop manager / salesperson (Gujrat) | gujrat.manager@ / gujrat.sales@stocksense.test |
 | Retailer (Al-Noor Garments) | alnoor@retailer.test |
+| Dispatch staff | dispatch@stocksense.test |
 
 ## 3. Web app
 
@@ -85,6 +86,7 @@ Receipts, Assistant (Phase 2 placeholder), Notifications, and a Retailer account
 * **Returns**: partial returns per line (`POST /sales/:id/returns`). Each line's `returnableQty` is decremented with a conditional update, so nothing can be returned twice, even by two staff at once. Restockable items go back to stock (`sale_return` movement); damaged items are written off. The return value first comes off any unpaid balance (retailer credit), and the rest is refunded with a refund payment and its own signed credit note. Revenue on the dashboard and reports is net of returns.
 * **Suppliers**: supplier list with codes `SUP-001…`, add and edit, pick a supplier when receiving stock, units received in the last 90 days.
 * **Database-level rules**: `backend/src/db/validators.js` puts `$jsonSchema` + `$expr` validators on MongoDB itself (stock never negative, ledger sign matches the movement type, `balanceDue = total − returned − paid`, returned + returnable = sold, a retailer order must name its retailer, receipt signatures are 64 hex chars, prices and money are whole paisa ≥ 0). They hold even for writes that skip Mongoose, like mongosh or Compass.
+* **Dispatch**: every retailer order gets a delivery record (`DSP-0001…`) with the warehouse → retailer lane (planned km and drive time from city coordinates), driver, vehicle, packed / dispatched / ETA / delivered times and a status history. Steps go `confirmed → packed → dispatched → delivered` (packing can be skipped, delivery cannot); a truck can't leave without a driver and a vehicle, and the ETA is set when it does. The order's `dispatchStatus` follows in the same transaction, and cancelling an order closes its delivery as returned. A Dispatch staff role (`dispatch:read`, `dispatch:manage`) runs the board without seeing money or editing stock. The web app has a Dispatch board, the 3D truck shows the real crew and ETA, the Map draws lanes from delivery history and places each truck on the road along its lane by how far it is through its trip (simulated from dispatch time and ETA; there is no GPS), and retailers see their own delivery history. `npm run db:setup` adds the new role and permissions to a database seeded before this.
 * **Cancel**: restores stock, refunds completed payments with credit notes, voids pending ones, all in one transaction.
 * **Notifications**: low-stock and out-of-stock alerts after every stock change and an hourly scan; transfer and credit alerts.
 * **Dashboard and reports**: live sales today vs yesterday, stock by location, low stock, receivables, 7/14/30-day chart, trending products (30-day growth formula with a minimum-volume rule), sales and gross-profit report, audit log search.
@@ -95,12 +97,12 @@ Receipts, Assistant (Phase 2 placeholder), Notifications, and a Retailer account
 `npm test` runs on Node's built-in test runner against the replica set. It covers the 4 payment tests and the 4 receipt tests from the
 Architecture Document section 10, plus auth lockout, refresh rotation, permissions, cost hiding, ledger, negative stock, low-stock alerts,
 transfers, over-payment races, declined wallet payments and idempotent retries, partial and racing returns, damaged returns,
-retailer returns that reduce the balance, return permissions, suppliers, and the database rejecting bad writes made outside the app.
+retailer returns that reduce the balance, return permissions, suppliers, dispatch steps, ETAs, late trucks and dispatch permissions, and the database rejecting bad writes made outside the app.
 (Jest's sandbox breaks the MongoDB driver's handshake, so the suite uses `node --test` with a tiny Jest-style `expect` helper.)
 
 ## Not built yet (Phase 2, per the Architecture Document)
 
-FastAPI chatbot and nightly trend job, dispatch board, PDF/CSV export, FCM push (needs an Expo development build),
+FastAPI chatbot and nightly trend job, live GPS tracking, PDF/CSV export, FCM push (needs an Expo development build),
 real JazzCash/Easypaisa sandbox, Swagger docs, CI workflow.
 
 ## Layout

@@ -1,0 +1,215 @@
+{
+  "trained_at": "2026-12-20T16:34:34+00:00",
+  "dataset": "Kaggle Store Item Demand Forecasting Challenge (train.csv), items 1-28 mapped to the clothing catalogue",
+  "rows": {
+    "train": 209160,
+    "test": 50960
+  },
+  "train_period": [
+    "2024-05-29",
+    "2026-06-14"
+  ],
+  "test_period": [
+    "2026-06-15",
+    "2026-12-13"
+  ],
+  "holdout_days": 182,
+  "max_horizon_days": 350,
+  "fit_seconds": 13.4,
+  "model": {
+    "max_depth": 16,
+    "max_features": 0.6,
+    "min_samples_leaf": 20,
+    "n_estimators": 100
+  },
+  "daily": {
+    "random_forest": {
+      "mae": 6.606,
+      "rmse": 8.586,
+      "wape_pct": 10.63,
+      "mape_pct": 13.11,
+      "bias_pct": 2.42,
+      "r2": 0.9335,
+      "n": 50960
+    },
+    "baseline_same_day_last_year": {
+      "mae": 8.797,
+      "rmse": 11.495,
+      "wape_pct": 14.15,
+      "mape_pct": 16.57,
+      "bias_pct": -3.74,
+      "r2": 0.8808,
+      "n": 50960
+    },
+    "baseline_last_year_week_mean": {
+      "mae": 9.313,
+      "rmse": 12.39,
+      "wape_pct": 14.98,
+      "mape_pct": 16.7,
+      "bias_pct": -3.73,
+      "r2": 0.8615,
+      "n": 50960
+    }
+  },
+  "daily_two_shops": {
+    "mae": 6.935,
+    "rmse": 8.999,
+    "wape_pct": 10.19,
+    "mape_pct": 12.47,
+    "bias_pct": 2.26,
+    "r2": 0.936,
+    "n": 10192
+  },
+  "weekly": {
+    "random_forest": {
+      "mae": 21.143,
+      "rmse": 27.542,
+      "wape_pct": 4.86,
+      "mape_pct": 5.61,
+      "bias_pct": 2.42,
+      "r2": 0.9842,
+      "n": 7280
+    },
+    "baseline_same_week_last_year": {
+      "mae": 26.625,
+      "rmse": 34.906,
+      "wape_pct": 6.12,
+      "mape_pct": 6.75,
+      "bias_pct": -3.74,
+      "r2": 0.9746,
+      "n": 7280
+    }
+  },
+  "by_category": {
+    "Accessories": {
+      "mae": 5.231,
+      "rmse": 6.883,
+      "wape_pct": 12.32,
+      "mape_pct": 16.25,
+      "bias_pct": 2.37,
+      "r2": 0.9328,
+      "n": 3640
+    },
+    "Bottoms": {
+      "mae": 6.481,
+      "rmse": 8.377,
+      "wape_pct": 10.97,
+      "mape_pct": 13.32,
+      "bias_pct": 2.52,
+      "r2": 0.921,
+      "n": 9100
+    },
+    "Eastern": {
+      "mae": 7.416,
+      "rmse": 9.564,
+      "wape_pct": 9.88,
+      "mape_pct": 11.49,
+      "bias_pct": 2.29,
+      "r2": 0.9319,
+      "n": 3640
+    },
+    "Kids": {
+      "mae": 6.747,
+      "rmse": 8.844,
+      "wape_pct": 10.58,
+      "mape_pct": 13.41,
+      "bias_pct": 2.43,
+      "r2": 0.9403,
+      "n": 10920
+    },
+    "Knitwear": {
+      "mae": 7.554,
+      "rmse": 9.542,
+      "wape_pct": 9.86,
+      "mape_pct": 11.05,
+      "bias_pct": 2.57,
+      "r2": 0.8881,
+      "n": 5460
+    },
+    "Kurtas": {
+      "mae": 6.168,
+      "rmse": 8.076,
+      "wape_pct": 11.01,
+      "mape_pct": 13.67,
+      "bias_pct": 2.27,
+      "r2": 0.9339,
+      "n": 7280
+    },
+    "Outerwear": {
+      "mae": 6.892,
+      "rmse": 8.768,
+      "wape_pct": 10.01,
+      "mape_pct": 11.27,
+      "bias_pct": 2.23,
+      "r2": 0.8911,
+      "n": 5460
+    },
+    "Shirts": {
+      "mae": 5.331,
+      "rmse": 6.646,
+      "wape_pct": 13.87,
+      "mape_pct": 15.67,
+      "bias_pct": 3.29,
+      "r2": 0.7066,
+      "n": 1820
+    },
+    "Tops": {
+      "mae": 6.725,
+      "rmse": 8.871,
+      "wape_pct": 10.46,
+      "mape_pct": 13.65,
+      "bias_pct": 2.36,
+      "r2": 0.9526,
+      "n": 3640
+    }
+  },
+  "by_season": {
+    "all": {
+      "mae": 7.121,
+      "rmse": 9.195,
+      "wape_pct": 10.29,
+      "mape_pct": 12.23,
+      "bias_pct": 2.35,
+      "r2": 0.9253,
+      "n": 23660
+    },
+    "summer": {
+      "mae": 5.201,
+      "rmse": 6.9,
+      "wape_pct": 12.64,
+      "mape_pct": 16.67,
+      "bias_pct": 2.59,
+      "r2": 0.9499,
+      "n": 9100
+    },
+    "winter": {
+      "mae": 6.64,
+      "rmse": 8.526,
+      "wape_pct": 10.46,
+      "mape_pct": 12.47,
+      "bias_pct": 2.46,
+      "r2": 0.9164,
+      "n": 18200
+    }
+  },
+  "feature_importance": {
+    "lag_364": 0.4871,
+    "ly_mean_7": 0.197,
+    "ly_mean_28": 0.1516,
+    "lag_371": 0.098,
+    "lag_357": 0.0377,
+    "dow": 0.013,
+    "level_91": 0.0061,
+    "is_weekend": 0.0029,
+    "level_365": 0.0021,
+    "day": 0.0011,
+    "dayofyear": 0.0009,
+    "product": 0.0006,
+    "week": 0.0006,
+    "store": 0.0005,
+    "category": 0.0003,
+    "season": 0.0002,
+    "month": 0.0002,
+    "gender": 0.0001
+  }
+}

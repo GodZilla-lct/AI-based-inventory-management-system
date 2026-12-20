@@ -46,6 +46,14 @@ saleSchema.index({ channel: 1, createdAt: -1 });
 saleSchema.index({ locationId: 1, createdAt: -1 });
 saleSchema.index({ retailerId: 1, createdAt: -1 });
 saleSchema.index({ 'lineItems.variantId': 1 });
+// Dashboard cards and reports: completed sales in a date range, optionally for one shop.
+saleSchema.index({ status: 1, createdAt: -1 });
+saleSchema.index({ locationId: 1, status: 1, createdAt: -1 });
+// Sales list filters: "my sales" and payment status, newest first.
+saleSchema.index({ createdBy: 1, createdAt: -1 });
+saleSchema.index({ paymentStatus: 1, createdAt: -1 });
+// Overdue retailer balances (retailers list and dashboard).
+saleSchema.index({ channel: 1, status: 1, dueDate: 1 }, { partialFilterExpression: { balanceDue: { $gt: 0 } } });
 saleSchema.index({ idempotencyKey: 1 }, { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } });
 
 module.exports = mongoose.model('Sale', saleSchema, 'sales');

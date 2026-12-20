@@ -38,6 +38,9 @@ const dispatchSchema = new mongoose.Schema({
 }, { timestamps: true });
 dispatchSchema.index({ retailerId: 1, createdAt: -1 });
 dispatchSchema.index({ status: 1, eta: 1 });
+// Delivery board: newest first, for everyone or for one origin location.
+dispatchSchema.index({ createdAt: -1 });
+dispatchSchema.index({ originLocationId: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Dispatch', dispatchSchema, 'dispatches');
 module.exports.STATUSES = STATUSES;

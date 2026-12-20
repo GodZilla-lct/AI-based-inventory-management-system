@@ -29,6 +29,9 @@ const receiptSchema = new mongoose.Schema({
 // A payment can have only one receipt and only one credit note.
 receiptSchema.index({ paymentId: 1, type: 1 }, { unique: true });
 receiptSchema.index({ issuedAt: -1 });
+receiptSchema.index({ locationId: 1, issuedAt: -1 });
+receiptSchema.index({ retailerId: 1, issuedAt: -1 });
+receiptSchema.index({ saleNumber: 1 });
 appendOnly(receiptSchema);
 
 module.exports = mongoose.model('Receipt', receiptSchema, 'receipts');

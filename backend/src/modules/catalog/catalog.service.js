@@ -83,7 +83,7 @@ async function get(user, id) {
   if (!p) throw ApiError.notFound('Product');
   const variants = await Variant.find({ productId: id }).sort({ size: 1, color: 1 }).lean();
   const levels = await StockLevel.find({ productId: id }).lean();
-  const locations = await Location.find({ status: 'active' }).sort({ type: -1, name: 1 }).select('name type').lean();
+  const locations = (await Location.activeCached()).map(({ _id, name, type }) => ({ _id, name, type }));
   const vs = variants.map((v) => {
     const byLoc = Object.fromEntries(locations.map((l) => [String(l._id), 0]));
     for (const l of levels) if (String(l.variantId) === String(v._id)) byLoc[String(l.locationId)] = l.quantity;
@@ -165,4 +165,4 @@ async function searchVariants(user, { q, locationId, limit = 20 }) {
   return Object.values(groups).slice(0, Number(limit));
 }
 
-module.exports = { makeSku, list, get, create, update, addVariant, updateVariant, searchVariants, categories: () => Category.find({ status: 'active' }).sort({ name: 1 }).lean() };
+module.exports = { makeSku, list, get, create, update, addVariant, updateVariant, searchVariants, categories: () => Category.activeCached() };

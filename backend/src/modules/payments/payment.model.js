@@ -23,6 +23,8 @@ const paymentSchema = new mongoose.Schema({
   recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 }, { timestamps: true });
 paymentSchema.index({ createdAt: -1 });
+paymentSchema.index({ locationId: 1, createdAt: -1 });
+paymentSchema.index({ retailerId: 1, createdAt: -1 });
 // Unique only when present (a provider reference can never be recorded twice).
 paymentSchema.index({ providerRef: 1 }, { unique: true, partialFilterExpression: { providerRef: { $type: 'string' } } });
 

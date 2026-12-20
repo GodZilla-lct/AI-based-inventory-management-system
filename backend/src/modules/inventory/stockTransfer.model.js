@@ -13,5 +13,8 @@ const stockTransferSchema = new mongoose.Schema({
   decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   decidedAt: Date,
 }, { timestamps: true });
+// Transfers list: newest first, optionally by status.
+stockTransferSchema.index({ createdAt: -1 });
+stockTransferSchema.index({ status: 1, createdAt: -1 });
 
 module.exports = mongoose.model('StockTransfer', stockTransferSchema, 'stock_transfers');

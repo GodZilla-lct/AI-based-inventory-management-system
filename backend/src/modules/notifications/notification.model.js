@@ -15,5 +15,8 @@ const notificationSchema = new mongoose.Schema({
   resolvedAt: Date,
 }, { timestamps: true });
 notificationSchema.index({ createdAt: -1 });
+// Bell and dashboard: open alerts for a role, newest first; and the one open alert per dedupe key.
+notificationSchema.index({ roleKeys: 1, resolvedAt: 1, createdAt: -1 });
+notificationSchema.index({ dedupeKey: 1, resolvedAt: 1 });
 
 module.exports = mongoose.model('Notification', notificationSchema, 'notifications');

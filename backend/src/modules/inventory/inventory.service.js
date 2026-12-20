@@ -116,7 +116,7 @@ async function receive(user, { locationId, items, reference, supplierId }) {
 /** Stock levels pivoted: one row per variant with a quantity per location. */
 async function listLevels(user, query) {
   const { page, limit, skip } = paginate(query, { defaultLimit: 25 });
-  const locations = await Location.find({ status: 'active' }).sort({ type: -1, name: 1 }).lean();
+  const locations = await Location.activeCached();
   const scopeIds = hasAllLocations(user) ? locations.map((l) => String(l._id)) : user.locationIds;
   const focusIds = query.locationId ? [String(query.locationId)] : scopeIds;
   const activeProducts = await Product.find({ status: 'active' }).distinct('_id');
@@ -187,7 +187,7 @@ async function stateCounts(focusIds) {
 }
 
 async function variantStock(variantId) {
-  const locations = await Location.find({ status: 'active' }).sort({ type: -1, name: 1 }).lean();
+  const locations = await Location.activeCached();
   const levels = await StockLevel.find({ variantId }).lean();
   const map = Object.fromEntries(levels.map((l) => [String(l.locationId), l.quantity]));
   return locations.map((l) => ({ locationId: l._id, name: l.name, type: l.type, quantity: map[String(l._id)] ?? 0 }));

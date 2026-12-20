@@ -48,24 +48,41 @@ async function create(doc) {
 }
 
 // Called after every stock-out commit and by the scheduled scan. Creates or resolves low-stock alerts.
+// Loads every level, variant, product and location it needs in four queries in total (not four per pair),
+// because the hourly scan can pass hundreds of pairs.
+const ids = (list) => [...new Set(list.map(String))];
+const byId = (docs) => new Map(docs.map((d) => [String(d._id), d]));
 async function checkLowStock(pairs) {
+  if (!pairs?.length) return;
+  let levels; let variants; let locations; let products;
+  try {
+    const variantIds = ids(pairs.map((p) => p.variantId));
+    const locationIds = ids(pairs.map((p) => p.locationId));
+    [levels, variants, locations] = await Promise.all([
+      StockLevel.find({ variantId: { $in: variantIds }, locationId: { $in: locationIds } }).select('variantId locationId quantity').lean(),
+      Variant.find({ _id: { $in: variantIds } }).select('productId sku size color minStock').lean().then(byId),
+      Location.find({ _id: { $in: locationIds } }).select('name').lean().then(byId),
+    ]);
+    products = byId(await Product.find({ _id: { $in: ids([...variants.values()].map((v) => v.productId)) } }).select('name').lean());
+  } catch (err) {
+    logger.error('low-stock check failed', { err: err.message });
+    return;
+  }
+  const qtyOf = new Map(levels.map((l) => [`${l.variantId}:${l.locationId}`, l.quantity]));
+  const resolveKeys = [];
+  const seen = new Set();
   for (const { variantId, locationId } of pairs) {
+    const key = `stock:${variantId}:${locationId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const variant = variants.get(String(variantId));
+    const location = locations.get(String(locationId));
+    if (!variant || !location) continue;
+    const qty = qtyOf.get(`${variantId}:${locationId}`) ?? 0;
+    if (qty >= variant.minStock) { resolveKeys.push(key); continue; }
+    const label = `${products.get(String(variant.productId))?.name || variant.sku} · ${variant.size} / ${variant.color}`;
+    const out = qty === 0;
     try {
-      const [level, variant, location] = await Promise.all([
-        StockLevel.findOne({ variantId, locationId }).lean(),
-        Variant.findById(variantId).lean(),
-        Location.findById(locationId).lean(),
-      ]);
-      if (!variant || !location) continue;
-      const qty = level?.quantity ?? 0;
-      const key = `stock:${variantId}:${locationId}`;
-      if (qty >= variant.minStock) {
-        await Notification.updateMany({ dedupeKey: key, resolvedAt: null }, { $set: { resolvedAt: new Date() } });
-        continue;
-      }
-      const product = await Product.findById(variant.productId).lean();
-      const label = `${product?.name || variant.sku} · ${variant.size} / ${variant.color}`;
-      const out = qty === 0;
       await create({
         roleKeys: ['admin', 'inventory_manager', 'shop_manager'],
         locationId,
@@ -79,6 +96,10 @@ async function checkLowStock(pairs) {
     } catch (err) {
       logger.error('low-stock check failed', { err: err.message });
     }
+  }
+  if (resolveKeys.length) {
+    await Notification.updateMany({ dedupeKey: { $in: resolveKeys }, resolvedAt: null }, { $set: { resolvedAt: new Date() } })
+      .catch((err) => logger.error('low-stock resolve failed', { err: err.message }));
   }
 }
 

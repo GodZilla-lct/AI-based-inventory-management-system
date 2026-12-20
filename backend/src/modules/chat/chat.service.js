@@ -1,4 +1,5 @@
 const ApiError = require('../../utils/ApiError');
+const { retention } = require('../../config/env');
 const aiGateway = require('../../integrations/aiGateway');
 const ChatSession = require('./chatSession.model');
 const ChatMessage = require('./chatMessage.model');
@@ -41,7 +42,7 @@ async function ask(user, { message, sessionId, client = 'web' }) {
     answeredBy: turn.answered_by, ungroundedNumbers: turn.trace?.ungrounded_numbers || [],
     latencyMs: Date.now() - started, llmMs: turn.trace?.llm_ms,
   });
-  await ChatSession.updateOne({ _id: session._id }, { $inc: { messageCount: 2 }, $set: { lastMessageAt: new Date() } });
+  await ChatSession.updateOne({ _id: session._id }, { $inc: { messageCount: 2 }, $set: { lastMessageAt: new Date(), expiresAt: new Date(Date.now() + retention.chatDays * 864e5) } }); // a chat in use is kept as long as its newest message
   return {
     sessionId: session._id, messageId: saved._id, available, reply: turn.reply, template: turn.template,
     outcome: turn.outcome, grounded: turn.grounded, answeredBy: turn.answered_by, sources: turn.sources || [], data: turn.data,

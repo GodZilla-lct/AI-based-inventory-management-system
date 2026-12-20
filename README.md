@@ -32,7 +32,7 @@ npm install
 npm run db:setup            # optional: creates collections with DB-level validators + indexes and checks existing data
 npm run seed                # drops and refills the database (runs the same setup first)
 npm run dev                 # http://localhost:4000/api/v1
-npm test                    # 29 tests on the replica set (database stocksense_test)
+npm test                    # 72 tests on the replica set (database stocksense_test)
 ```
 
 The seed creates 3 locations (Warehouse, Gulberg shop, Gujrat shop), 29 products with 315 size × colour variants,

@@ -27,6 +27,7 @@ async function setup({ log = () => {} } = {}) {
     log(`ok  ${name.padEnd(20)} ${validator ? 'validator' : '         '}  ${(await Model.collection.indexes()).length} indexes`);
   }
   await migrateRoles(log);
+  await backfillAuditExpiry(log);
   const missing = Object.keys(validators).filter((n) => !Object.values(models).some((m) => m.collection.collectionName === n));
   if (missing.length) throw new Error(`validators for unknown collections: ${missing.join(', ')}`);
 }
@@ -46,6 +47,21 @@ async function migrateRoles(log) {
     if (res.upsertedCount) log(`ok  role ${r.key} added`);
   }
   for (const [key, perms] of Object.entries(ADDED_PERMISSIONS)) await roles.updateOne({ key }, { $addToSet: { permissions: { $each: perms } } });
+}
+
+/**
+ * Audit rows written before retention existed have no expiresAt, so the TTL index would keep them forever.
+ * Gives them one from their own createdAt (raw driver: the model blocks updates on this append-only collection).
+ */
+async function backfillAuditExpiry(log) {
+  const { retention } = require('../config/env');
+  const col = mongoose.connection.db.collection('audit_logs');
+  const day = 864e5;
+  const security = { $regexMatch: { input: { $ifNull: ['$action', ''] }, regex: '^(auth|session)\\.' } };
+  const res = await col.updateMany({ expiresAt: { $exists: false } }, [{ $set: {
+    expiresAt: { $add: [{ $ifNull: ['$createdAt', '$$NOW'] }, { $cond: [security, retention.auditSecurityDays * day, retention.auditDays * day] }] },
+  } }]);
+  if (res.modifiedCount) log(`ok  audit_logs: retention date set on ${res.modifiedCount} older rows`);
 }
 
 /** Lists documents already in the database that break a validator (collMod does not re-check old data). */

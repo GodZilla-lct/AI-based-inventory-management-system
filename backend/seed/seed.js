@@ -436,7 +436,8 @@ async function main() {
   await chunk(Receipt, receipts);
   await chunk(StockTransfer, transfers);
   await chunk(Dispatch, dispatches);
-  await chunk(AuditLog, audits.sort((a, b) => a.createdAt - b.createdAt));
+  // Raw inserts skip the model's hook, so give each row its retention date here (see auditLog.model.js).
+  await chunk(AuditLog, audits.sort((a, b) => a.createdAt - b.createdAt).map((a) => ({ ...a, expiresAt: AuditLog.expiryFor(a.action, a.createdAt) })));
 
   // Retailer balances = sum of open balances
   for (const r of retailers) {

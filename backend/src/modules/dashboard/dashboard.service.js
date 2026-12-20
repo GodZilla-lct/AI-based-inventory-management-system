@@ -35,43 +35,44 @@ async function summary(user, { locationId } = {}) {
   const match = scope(user, locationId);
   const today = startOfDay();
   const now = new Date();
-  const [todayS, yesterdayS] = await Promise.all([
+  const monthStart = startOfMonthPK(now);
+  const stockMatch = match.locationId ? { locationId: match.locationId } : {};
+  // The cards are independent, so every query runs at once (one round trip instead of ten in a row).
+  const [todayS, yesterdayS, hourly, locations, stockByLoc, variantCount, lowAgg, recv, alertList, byLocation] = await Promise.all([
     salesBetween(match, today, new Date(today.getTime() + DAY)),
     salesBetween(match, new Date(today.getTime() - DAY), new Date(now.getTime() - DAY)), // same time yesterday
+    // hourly sparkline for today
+    Sale.aggregate([
+      { $match: { ...match, status: 'completed', createdAt: { $gte: today } } },
+      { $group: { _id: { $hour: { date: '$createdAt', timezone: 'Asia/Karachi' } }, total: { $sum: NET } } }, { $sort: { _id: 1 } },
+    ]),
+    Location.activeCached(),
+    StockLevel.aggregate([{ $match: stockMatch }, { $group: { _id: '$locationId', units: { $sum: '$quantity' } } }]),
+    Variant.countDocuments({ status: 'active' }),
+    // Low stock per (variant, location) within scope
+    StockLevel.aggregate([
+      { $match: stockMatch },
+      { $lookup: { from: 'variants', localField: 'variantId', foreignField: '_id', as: 'v' } }, { $unwind: '$v' },
+      { $match: { 'v.status': 'active', $expr: { $lt: ['$quantity', '$v.minStock'] } } },
+      { $group: { _id: null, out: { $sum: { $cond: [{ $eq: ['$quantity', 0] }, 1, 0] } }, low: { $sum: { $cond: [{ $gt: ['$quantity', 0] }, 1, 0] } } } },
+    ]),
+    Retailer.aggregate([{ $match: { status: 'active' } }, { $group: { _id: null, total: { $sum: { $max: ['$balance', 0] } }, onCredit: { $sum: { $cond: [{ $gt: ['$balance', 0] }, 1, 0] } }, overLimit: { $sum: { $cond: [{ $gt: ['$balance', '$creditLimit'] }, 1, 0] } } } }]),
+    notifications.listFor(user),
+    Sale.aggregate([
+      { $match: { ...match, status: 'completed', createdAt: { $gte: monthStart } } },
+      { $group: { _id: { channel: '$channel', locationId: '$locationId' }, total: { $sum: NET } } },
+    ]),
   ]);
-  // hourly sparkline for today
-  const hourly = await Sale.aggregate([
-    { $match: { ...match, status: 'completed', createdAt: { $gte: today } } },
-    { $group: { _id: { $hour: { date: '$createdAt', timezone: 'Asia/Karachi' } }, total: { $sum: NET } } }, { $sort: { _id: 1 } },
-  ]);
-
-  const locations = await Location.find({ status: 'active' }).sort({ type: -1, name: 1 }).lean();
-  const stockByLoc = await StockLevel.aggregate([{ $match: match.locationId ? { locationId: match.locationId } : {} }, { $group: { _id: '$locationId', units: { $sum: '$quantity' } } }]);
   const stockTotal = stockByLoc.reduce((s, r) => s + r.units, 0);
-  const variantCount = await Variant.countDocuments({ status: 'active' });
+  const alerts = alertList.items.slice(0, 6);
+  const locName = new Map(locations.map((l) => [String(l._id), l.name]));
+  const unitsAt = new Map(stockByLoc.map((r) => [String(r._id), r.units]));
 
-  // Low stock per (variant, location) within scope
-  const lowAgg = await StockLevel.aggregate([
-    { $match: match.locationId ? { locationId: match.locationId } : {} },
-    { $lookup: { from: 'variants', localField: 'variantId', foreignField: '_id', as: 'v' } }, { $unwind: '$v' },
-    { $match: { 'v.status': 'active', $expr: { $lt: ['$quantity', '$v.minStock'] } } },
-    { $group: { _id: null, out: { $sum: { $cond: [{ $eq: ['$quantity', 0] }, 1, 0] } }, low: { $sum: { $cond: [{ $gt: ['$quantity', 0] }, 1, 0] } } } },
-  ]);
-
-  const recv = await Retailer.aggregate([{ $match: { status: 'active' } }, { $group: { _id: null, total: { $sum: { $max: ['$balance', 0] } }, onCredit: { $sum: { $cond: [{ $gt: ['$balance', 0] }, 1, 0] } }, overLimit: { $sum: { $cond: [{ $gt: ['$balance', '$creditLimit'] }, 1, 0] } } } }]);
-
-  const alerts = (await notifications.listFor(user)).items.slice(0, 6);
-
-  const monthStart = startOfMonthPK(now);
-  const byLocation = await Sale.aggregate([
-    { $match: { ...match, status: 'completed', createdAt: { $gte: monthStart } } },
-    { $group: { _id: { channel: '$channel', locationId: '$locationId' }, total: { $sum: NET } } },
-  ]);
   const byLocRows = [];
   const retailerTotal = byLocation.filter((r) => r._id.channel === 'retailer').reduce((s, r) => s + r.total, 0);
   if (retailerTotal) byLocRows.push({ label: 'Retailers', total: retailerTotal, channel: 'retailer' });
   for (const r of byLocation.filter((x) => x._id.channel === 'shop')) {
-    byLocRows.push({ label: locations.find((l) => String(l._id) === String(r._id.locationId))?.name || 'Shop', total: r.total, channel: 'shop' });
+    byLocRows.push({ label: locName.get(String(r._id.locationId)) || 'Shop', total: r.total, channel: 'shop' });
   }
   byLocRows.sort((a, b) => b.total - a.total);
 
@@ -80,7 +81,7 @@ async function summary(user, { locationId } = {}) {
     salesToday: { ...todayS, yesterday: yesterdayS.total, yesterdayCount: yesterdayS.count, changePct: yesterdayS.total ? Math.round(((todayS.total - yesterdayS.total) / yesterdayS.total) * 100) : null, hourly: hourly.map((h) => ({ hour: h._id, total: h.total })) },
     stock: {
       units: stockTotal, variants: variantCount,
-      byLocation: locations.map((l) => ({ _id: l._id, name: l.name, type: l.type, units: stockByLoc.find((s) => String(s._id) === String(l._id))?.units || 0 })).filter((l) => !match.locationId || String(l._id) === String(match.locationId)),
+      byLocation: locations.map((l) => ({ _id: l._id, name: l.name, type: l.type, units: unitsAt.get(String(l._id)) || 0 })).filter((l) => !match.locationId || String(l._id) === String(match.locationId)),
     },
     lowStock: { out: lowAgg[0]?.out || 0, low: lowAgg[0]?.low || 0 },
     receivables: recv[0] || { total: 0, onCredit: 0, overLimit: 0 },
@@ -97,12 +98,13 @@ async function salesSeries(user, { days = 14, locationId } = {}) {
     { $match: { ...match, status: 'completed', createdAt: { $gte: from } } },
     { $group: { _id: { d: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: 'Asia/Karachi' } }, c: '$channel' }, total: { $sum: NET }, count: { $sum: 1 } } },
   ]);
+  const at = new Map(rows.map((r) => [`${r._id.d}|${r._id.c}`, r]));
   const out = [];
   for (let i = 0; i < n; i += 1) {
     const d = new Date(from.getTime() + i * DAY);
     const key = d.toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
-    const shop = rows.find((r) => r._id.d === key && r._id.c === 'shop');
-    const ret = rows.find((r) => r._id.d === key && r._id.c === 'retailer');
+    const shop = at.get(`${key}|shop`);
+    const ret = at.get(`${key}|retailer`);
     out.push({ date: key, shop: shop?.total || 0, retailer: ret?.total || 0, shopCount: shop?.count || 0, retailerCount: ret?.count || 0 });
   }
   return out;

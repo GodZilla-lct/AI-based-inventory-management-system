@@ -20,4 +20,12 @@ module.exports = {
   aiServiceUrl: process.env.AI_SERVICE_URL || '',
   aiSharedSecret: process.env.AI_SHARED_SECRET || '',
   paymentProvider: process.env.PAYMENT_PROVIDER || 'mock',
+  // How long logs are kept (days). MongoDB deletes rows on its own once they pass expiresAt (TTL index).
+  // Audit rows for business records (sales, payments, stock, receipts) are kept 6 years, the period Pakistani
+  // tax law asks businesses to keep their records; sign-in rows only 1 year. AI chat history 180 days.
+  retention: {
+    auditDays: Number(process.env.AUDIT_RETENTION_DAYS || 6 * 365),
+    auditSecurityDays: Number(process.env.AUDIT_SECURITY_RETENTION_DAYS || 365),
+    chatDays: Number(process.env.CHAT_RETENTION_DAYS || 180),
+  },
 };

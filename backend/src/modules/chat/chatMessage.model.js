@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { retention } = require('../../config/env');
 
 // Chat history, kept on the server (the client never sends history), and the assistant log:
 // each assistant row stores the template it ran, its parameters, the exact query, the data it
@@ -24,7 +25,7 @@ const chatMessageSchema = new mongoose.Schema({
   latencyMs: Number,
   llmMs: Number,
   feedback: { type: String, enum: ['up', 'down', null], default: null },
-  expiresAt: { type: Date, default: () => new Date(Date.now() + 180 * 864e5) },
+  expiresAt: { type: Date, default: () => new Date(Date.now() + retention.chatDays * 864e5) }, // CHAT_RETENTION_DAYS, then MongoDB deletes it
 }, { timestamps: { createdAt: true, updatedAt: false } });
 chatMessageSchema.index({ sessionId: 1, createdAt: 1 });
 chatMessageSchema.index({ userId: 1, createdAt: -1 });

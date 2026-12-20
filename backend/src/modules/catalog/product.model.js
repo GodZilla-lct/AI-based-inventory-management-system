@@ -17,5 +17,8 @@ const productSchema = new mongoose.Schema({
 }, { timestamps: true });
 productSchema.index({ name: 'text', code: 'text' });
 productSchema.index({ gender: 1, status: 1 });
+// Product list: filtered by status (and often category), sorted newest launch first then by name.
+productSchema.index({ status: 1, launchedAt: -1, name: 1 });
+productSchema.index({ categoryId: 1, status: 1 });
 
 module.exports = mongoose.model('Product', productSchema, 'products');

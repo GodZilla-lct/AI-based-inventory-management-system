@@ -4,6 +4,7 @@ import QRCode from 'react-native-qrcode-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getData, errorMessage } from '../api/client';
 import { Button, ErrorText, Loading, Muted, s } from '../components/ui';
+import StockSenseSeal from '../components/StockSenseSeal';
 import { C, EASE, METHOD, R, WEB_URL, rs } from '../theme';
 
 const ease = Easing.bezier(...EASE);
@@ -17,7 +18,7 @@ export default function ReceiptScreen({ route, navigation }) {
   const feed = useRef(new Animated.Value(0)).current;
   const stamp = useRef(new Animated.Value(0)).current;
   useEffect(() => { getData(`/receipts/${number}`).then(setR).catch((e) => setError(errorMessage(e))); }, [number]);
-  // The slip feeds out of the printer in 3D, then the stamp lands.
+  // The slip feeds out of the printer in 3D, then the StockSense seal lands.
   useEffect(() => {
     if (!r) return;
     Animated.sequence([
@@ -51,23 +52,24 @@ export default function ReceiptScreen({ route, navigation }) {
         <View style={s.row}><Text style={[s.text, { flex: 1, fontSize: 16 }]}>Total (PKR)</Text><Text style={[s.num, { fontSize: 20 }]}>{credit ? '−' : ''}{rs(r.amount)}</Text></View>
         <Muted>{credit ? 'Refunded' : 'Paid'} by {METHOD[r.method]}{r.tendered ? ` · ${rs(r.tendered)} · change ${rs(r.change)}` : ''}</Muted>
         {!credit && r.balanceAfter > 0 && <Muted>Balance still due: PKR {rs(r.balanceAfter)}</Muted>}
-        <View style={[s.row, { backgroundColor: C.raised, borderRadius: R.md, padding: 12, gap: 16 }]}>
-          <View accessible accessibilityRole="image" accessibilityLabel="QR code. Scanning it opens the page that checks this receipt is genuine." style={{ backgroundColor: '#FFFFFF', padding: 6, borderRadius: R.sm }}><QRCode value={url} size={88} /></View>
-          <View style={{ flex: 1, gap: 4 }}>
-            <Animated.View style={{ alignSelf: 'flex-start', borderWidth: 1.5, borderColor: C.accent, borderRadius: R.tag, paddingHorizontal: 8, paddingVertical: 2, opacity: stamp,
-              transform: [{ rotate: stamp.interpolate({ inputRange: [0, 1], outputRange: ['-12deg', '-4deg'] }) }, { scale: stamp.interpolate({ inputRange: [0, 1], outputRange: [1.4, 1] }) }] }}>
-              <Text style={{ color: C.accentInk, fontWeight: '500', fontSize: 12 }}>● Digitally stamped</Text>
+        <View style={{ backgroundColor: C.raised, borderRadius: R.md, padding: 12, gap: 8 }}>
+          <View style={[s.row, { justifyContent: 'space-around', gap: 12 }]}>
+            <View accessible accessibilityRole="image" accessibilityLabel="QR code. Scanning it opens the page that checks this receipt is genuine." style={{ backgroundColor: '#FFFFFF', padding: 6, borderRadius: R.sm }}><QRCode value={url} size={88} /></View>
+            {/* The seal lands like a rubber stamp once the slip has fed out. */}
+            <Animated.View style={{ opacity: stamp,
+              transform: [{ rotate: stamp.interpolate({ inputRange: [0, 1], outputRange: ['-21deg', '-9deg'] }) }, { scale: stamp.interpolate({ inputRange: [0, 1], outputRange: [1.5, 1] }) }] }}>
+              <StockSenseSeal seal={r.seal} size={116} paper={C.raised} />
             </Animated.View>
-            <Muted>Scan to check this receipt is genuine and unchanged</Muted>
-            <Text style={[s.strong, { fontSize: 13 }]}>Code {r.verifyCode}</Text>
           </View>
+          <Muted>Scan to check this receipt is genuine and unchanged. The page shows this same seal.</Muted>
+          <Text style={[s.strong, { fontSize: 13 }]}>Fingerprint {r.verifyCode}</Text>
         </View>
       </Animated.View>
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <Button title="Share" variant="ghost" style={{ flex: 1 }} onPress={() => Share.share({ message: `StockSense ${credit ? 'credit note' : 'receipt'} ${r.number}: PKR ${rs(r.amount)} (${METHOD[r.method]}). Check it: ${url}` })} />
         {fresh && <Button title="Start next sale" variant="accent" style={{ flex: 1.4 }} onPress={() => navigation.navigate('Tabs', { screen: 'Sell' })} />}
       </View>
-      <Muted style={{ textAlign: 'center' }}>Receipts cannot be edited. Refunds create a separate credit note.</Muted>
+      <Muted style={{ textAlign: 'center' }}>Receipts cannot be edited. Refunds create a separate credit note. The StockSense seal is a tamper-evident digital seal, not a government-registered stamp or an FBR e-invoice.</Muted>
     </ScrollView>
   );
 }

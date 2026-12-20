@@ -19,10 +19,25 @@ describe('Required receipt tests', () => {
     const number = sale.body.data.receipts[0].number;
     const ok = await request(ctx.app).get(`/api/v1/receipts/verify/${number}`);
     expect(ok.body.data.valid).toBe(true);
+    // The StockSense seal on the public check page and on the receipt itself reads VERIFIED with the same fingerprint.
+    expect(ok.body.data.seal.status).toBe('verified');
+    expect(ok.body.data.seal.number).toBe(number);
+    expect(ok.body.data.seal.fingerprint).toBe(ok.body.data.code);
+    const shown = await request(ctx.app).get(`/api/v1/receipts/${number}`).set('Authorization', `Bearer ${admin}`);
+    expect(shown.body.data.seal).toEqual(ok.body.data.seal);
     // Tamper directly in the database (the app itself has no update path for receipts).
     await mongoose.connection.collection('receipts').updateOne({ number }, { $set: { amount: 100 } });
     const bad = await request(ctx.app).get(`/api/v1/receipts/verify/${number}`);
     expect(bad.body.data.valid).toBe(false);
+    expect(bad.body.data.seal).toEqual({ status: 'void', number, fingerprint: null, issuedAt: null });
+    const shownBad = await request(ctx.app).get(`/api/v1/receipts/${number}`).set('Authorization', `Bearer ${admin}`);
+    expect(shownBad.body.data.seal.status).toBe('void');
+  });
+
+  test('an unknown receipt number gets a VOID seal', async () => {
+    const res = await request(ctx.app).get('/api/v1/receipts/verify/r-99999999');
+    expect(res.body.data.valid).toBe(false);
+    expect(res.body.data.seal).toEqual({ status: 'void', number: 'R-99999999', fingerprint: null, issuedAt: null });
   });
 
   test('the app refuses to update a receipt', async () => {
